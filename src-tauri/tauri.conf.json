@@ -1,0 +1,14 @@
+﻿{
+  "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/tooling/cli/schema.json",
+  "productName": "Umi Muream",
+  "version": "1.0.0",
+  "identifier": "com.umimuream.app",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "windows": [{ "title": "Umi Muream", "width": 880, "height": 900, "minWidth": 720, "minHeight": 700, "center": true }]
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis", "deb", "appimage", "dmg"]
+  }
+}

@@ -1,0 +1,27 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Umi Muream</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+</head>
+<body class="dark-theme">
+  <header class="m3-top-bar">
+    <div class="left"><button id="menuBtn" class="m3-icon-btn"><span class="material-icons">menu</span></button><h2>Umi Muream</h2></div>
+    <button id="openFolderBtn" class="m3-tonal-btn"><span class="material-icons">folder</span> Open Folder</button>
+  </header>
+  <main class="content">
+    <div class="m3-search-bar">
+      <input type="text" id="searchInput" placeholder="Search tracks or albums...">
+      <button id="searchSubmitBtn" class="m3-pill-btn">Search</button>
+    </div>
+    <div id="resultsList" class="cards-list"></div>
+  </main>
+  <footer class="m3-bottom-bar">
+    <span id="statusText">Ready</span>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+﻿* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Rubik', sans-serif; }
+body.dark-theme { background: #0B1218; color: #E4EAEE; height: 100vh; display: flex; flex-direction: column; }
+.m3-top-bar { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: #18222C; border-radius: 20px; margin: 14px 20px 8px; }
+.m3-top-bar .left { display: flex; align-items: center; gap: 12px; }
+.m3-icon-btn { background: none; border: none; color: #E4EAEE; cursor: pointer; padding: 8px; }
+.m3-tonal-btn, .m3-pill-btn { padding: 8px 18px; border-radius: 999px; border: none; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.m3-tonal-btn { background: #202B37; color: #E4EAEE; }
+.m3-pill-btn { background: #6CDBEC; color: #00363E; }
+.content { flex: 1; padding: 14px 20px; overflow-y: auto; }
+.m3-search-bar { display: flex; background: #202B37; border-radius: 999px; padding: 6px 14px; gap: 10px; }
+.m3-search-bar input { flex: 1; background: none; border: none; outline: none; color: white; font-size: 15px; }
+.cards-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.m3-bottom-bar { background: #18222C; padding: 10px 20px; margin: 0 20px; border-radius: 16px 16px 0 0; font-size: 12px; }

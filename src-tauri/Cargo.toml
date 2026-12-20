@@ -1,0 +1,22 @@
+﻿[package]
+name = "umi-muream"
+version = "1.0.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", features = ["json", "cookies", "stream"] }
+blowfish = "0.9"
+cipher = { version = "0.4", features = ["block-padding"] }
+cbc = "0.1"
+md-5 = "0.10"
+id3 = "1"
+dirs = "5"
+urlencoding = "2"
+opener = "0.7"
