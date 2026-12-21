@@ -1,4 +1,4 @@
-﻿const { invoke } = window.__TAURI__.core;
+const { invoke } = window.__TAURI__.core;
 document.getElementById('searchSubmitBtn').addEventListener('click', async () => {
   const query = document.getElementById('searchInput').value.trim();
   if(!query) return;
