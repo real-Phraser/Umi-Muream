@@ -105,8 +105,8 @@ fn pick_storage_folder(app: tauri::AppHandle) -> Result<String, String> {
     {
         let current = resolve_storage_dir(&app);
         let picked = rfd::FileDialog::new()
-            .setTitle("Choose Music Storage Folder")
-            .setDirectory(&current)
+            .set_title("Choose Music Storage Folder")
+            .set_directory(&current)
             .pick_folder()
             .ok_or("Cancelled")?;
         fs::create_dir_all(&picked).map_err(|e| e.to_string())?;
