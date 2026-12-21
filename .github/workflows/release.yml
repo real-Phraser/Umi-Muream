@@ -135,7 +135,7 @@ jobs:
           tauri icon "$ICON_SRC" -o src-tauri/icons
 
       - name: Build Optimized Release Android APK (ARM64)
-        run: tauri android build --release --target aarch64 --apk
+        run: tauri android build --target aarch64 --apk
 
       - name: Sign Release APK
         run: |
