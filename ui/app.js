@@ -427,3 +427,30 @@ function escapeHtml(s) {
 
 applyTheme();
 renderQueue();
+
+// Custom Storage Folder Picker
+const storagePathLabel = document.getElementById("storagePathLabel");
+const chooseFolderBtn = document.getElementById("chooseFolderBtn");
+
+async function refreshStoragePath() {
+  if (!invoke || !storagePathLabel) return;
+  try {
+    const p = await invoke("get_storage_dir");
+    if (p) storagePathLabel.innerText = p;
+  } catch (_) {}
+}
+
+if (chooseFolderBtn) {
+  chooseFolderBtn.addEventListener("click", async () => {
+    if (!invoke) return;
+    try {
+      const picked = await invoke("pick_storage_folder");
+      if (picked && storagePathLabel) storagePathLabel.innerText = picked;
+      setStatus("Storage folder updated.");
+    } catch (err) {
+      if (String(err) !== "Cancelled") setStatus(String(err));
+    }
+  });
+}
+
+refreshStoragePath();

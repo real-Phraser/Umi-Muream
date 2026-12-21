@@ -379,3 +379,37 @@ body.dark-theme .app-logo { filter: invert(1) brightness(1.15); }
 .dialog-header h2 { font-size: 17px; font-weight: 600; }
 .dialog-scroll { max-height: 360px; overflow-y: auto; }
 .dialog-footer { display: flex; justify-content: flex-end; margin-top: 14px; }
+
+/* Bigger Header + Slide-In Entrance Animation */
+.m3-top-bar {
+  padding: 14px 20px;
+  min-height: 70px;
+  animation: headerSlideIn 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.app-logo {
+  height: 40px;
+  animation: logoSlideIn 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both;
+}
+.app-title-fallback {
+  font-size: 22px;
+  animation: logoSlideIn 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both;
+}
+.m3-nav-bar {
+  animation: headerSlideIn 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both;
+}
+@keyframes headerSlideIn {
+  from { opacity: 0; transform: translateY(-28px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes logoSlideIn {
+  from { opacity: 0; transform: translateX(-22px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.path-chip {
+  word-break: break-all;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--outline);
+  font-size: 11px;
+}
