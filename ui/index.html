@@ -8,6 +8,14 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
 </head>
 <body class="dark-theme">
+  <!-- Lightweight Animated Gradient Background + Subtle Matte Grain -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="blob b1"></div>
+    <div class="blob b2"></div>
+    <div class="blob b3"></div>
+  </div>
+  <div class="grain-overlay" aria-hidden="true"></div>
+
   <!-- Top App Bar -->
   <header class="m3-top-bar">
     <div class="top-left">
@@ -32,6 +40,7 @@
     </button>
     <button class="nav-tab" data-tab="queue">
       <span class="material-icons">queue_music</span> Queue
+      <span id="queueBadge" class="nav-badge" style="display:none;">0</span>
     </button>
   </nav>
 
@@ -98,39 +107,85 @@
     </div>
   </dialog>
 
-  <!-- Settings & Developer Options Dialog -->
-  <dialog id="settingsDialog" class="m3-dialog">
-    <div class="dialog-header">
-      <h2>Menu & Settings</h2>
-      <button id="closeSettingsBtn" class="m3-icon-btn"><span class="material-icons">close</span></button>
+  <!-- Left Side Settings Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <aside id="settingsDrawer" class="m3-drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div class="drawer-brand">
+        <span class="material-icons">tune</span>
+        <h2>Settings</h2>
+      </div>
+      <button id="closeSettingsBtn" class="m3-icon-btn" title="Close">
+        <span class="material-icons">close</span>
+      </button>
     </div>
-    <div class="dialog-body">
-      <label class="field-label">Deezer ARL Cookie:</label>
-      <div class="arl-row">
-        <input type="password" id="arlInput" placeholder="Paste your Deezer ARL here">
-        <button id="saveArlBtn" class="m3-pill-btn"><span class="material-icons">check</span> Save</button>
+
+    <div class="drawer-scroll">
+      <!-- Category: Account & Deezer -->
+      <div class="settings-group">
+        <div class="group-title"><span class="material-icons">key</span> Account & Deezer</div>
+        <label class="field-label" for="arlInput">Deezer ARL Cookie</label>
+        <div class="arl-row">
+          <input type="password" id="arlInput" placeholder="Paste your ARL here">
+          <button id="saveArlBtn" class="m3-pill-btn"><span class="material-icons">check</span></button>
+        </div>
+        <button id="arlGuideToggle" class="accordion-btn" type="button">
+          <span class="acc-left"><span class="material-icons">help_outline</span> How to get your ARL</span>
+          <span class="material-icons acc-arrow">expand_more</span>
+        </button>
+        <div id="arlGuideContent" class="accordion-content">
+          <div class="accordion-inner">
+            <ol class="guide-steps">
+              <li>Open <b>deezer.com</b> in your browser and sign in.</li>
+              <li>Right-click anywhere on the page and click <b>Inspect</b>.</li>
+              <li>In <b>Chrome / Edge</b>, press <b>Ctrl + Shift + P</b>, type <b>Application</b>, and press Enter. (In <b>Firefox</b>, click <b>Storage</b>.)</li>
+              <li>On the left side, open <b>Cookies</b> → <b>https://www.deezer.com</b>.</li>
+              <li>Click the row named <b>arl</b> and copy its long <b>Value</b>.</li>
+              <li>Paste it into the box above and press <b>Save</b>.</li>
+            </ol>
+            <p class="guide-note">Keep your ARL private — never share it with anyone.</p>
+          </div>
+        </div>
+        <button id="resetArlBtn" class="m3-tonal-btn full-btn">
+          <span class="material-icons">restore</span> Reset Default ARL
+        </button>
       </div>
-      <div class="toggle-row">
-        <span><span class="material-icons">dark_mode</span> Dark Theme</span>
-        <input type="checkbox" id="themeToggle" class="m3-switch" checked>
-      </div>
-      <div class="toggle-row">
-        <span><span class="material-icons">palette</span> Follow Album Cover Accent</span>
-        <input type="checkbox" id="accentToggle" class="m3-switch" checked>
-      </div>
-      <div class="seed-section">
-        <span class="field-label">Theme Color:</span>
-        <div id="seedSwatches" class="seed-row"></div>
-      </div>
-      <div class="dev-card">
-        <div class="dev-title"><span class="material-icons">code</span> Developer options</div>
-        <div class="dev-actions">
-          <button id="resetArlBtn" class="m3-tonal-btn"><span class="material-icons">restore</span> Reset Default ARL</button>
-          <button id="reportBugBtn" class="m3-tonal-btn"><span class="material-icons">bug_report</span> Bug Report</button>
+
+      <!-- Category: Appearance -->
+      <div class="settings-group">
+        <div class="group-title"><span class="material-icons">palette</span> Appearance</div>
+        <label class="toggle-row">
+          <span class="row-label"><span class="material-icons">dark_mode</span> Dark Theme</span>
+          <input type="checkbox" id="themeToggle" class="m3-switch" checked>
+        </label>
+        <label class="toggle-row">
+          <span class="row-label"><span class="material-icons">auto_awesome</span> Follow Cover Color</span>
+          <input type="checkbox" id="accentToggle" class="m3-switch" checked>
+        </label>
+        <div class="seed-section">
+          <span class="field-label">Theme Color</span>
+          <div id="seedSwatches" class="seed-row"></div>
         </div>
       </div>
+
+      <!-- Category: Storage -->
+      <div class="settings-group">
+        <div class="group-title"><span class="material-icons">folder_open</span> Storage</div>
+        <p class="group-desc">Saved inside your system <b>Music/UmiMuream</b> folder.</p>
+        <button id="drawerFolderBtn" class="m3-tonal-btn full-btn">
+          <span class="material-icons">folder</span> Open Music Folder
+        </button>
+      </div>
+
+      <!-- Category: Developer Options -->
+      <div class="settings-group">
+        <div class="group-title"><span class="material-icons">code</span> Developer Options</div>
+        <button id="reportBugBtn" class="m3-tonal-btn full-btn">
+          <span class="material-icons">bug_report</span> Report a Bug on GitHub
+        </button>
+      </div>
     </div>
-  </dialog>
+  </aside>
 
   <script src="app.js"></script>
 </body>

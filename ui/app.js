@@ -1,9 +1,10 @@
 const DEFAULT_ARL = "10510fa2c46cd5eb698031bfdffad03d05cb5fde487b7f68ca7338267766913b59d203da23168059835bad6c73d663da231b558ef2bd646eff16c41c74616452fed541753e4eb2f8b88824c3ed8d4c484d9babf706faca5cdcbbdb967d34ac26";
-const SEED_COLORS = ["#00A8BF", "#0B57D0", "#6750A4", "#146C2E", "#8F4C00", "#B3261E", "#984061", "#005F8D"];
+const SEED_COLORS = ["#00A8BF", "#0B57D0", "#6750A4", "#146C2E", "#B86200", "#C62828", "#AD1457", "#00695C"];
 
 const statusText = document.getElementById("statusText");
 const percentText = document.getElementById("percentText");
 const progressBar = document.getElementById("progressBar");
+const queueBadge = document.getElementById("queueBadge");
 
 const tauriApi = window.__TAURI__;
 const invoke = tauriApi && tauriApi.core ? tauriApi.core.invoke : null;
@@ -18,10 +19,102 @@ let queue = JSON.parse(localStorage.getItem("umi_queue") || "[]");
 
 if (!localStorage.getItem("umi_arl")) localStorage.setItem("umi_arl", DEFAULT_ARL);
 
+// ---- Full Material 3 Palette Generator (Fixes color bug completely!) ----
+function hexToHsl(hex) {
+  let clean = String(hex || "#00A8BF").replace("#", "");
+  if (clean.length !== 6) clean = "00A8BF";
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0, s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+  }
+  return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
+}
+
+function hsl(h, s, l, a = 1) {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.max(0, Math.min(100, s));
+  const lig = Math.max(0, Math.min(100, l));
+  return a < 1 ? `hsla(${hue}, ${sat}%, ${lig}%, ${a})` : `hsl(${hue}, ${sat}%, ${lig}%)`;
+}
+
 function applyTheme() {
-  document.body.classList.toggle("dark-theme", darkMode);
-  document.documentElement.style.setProperty("--primary", activeSeed);
+  const { h, s } = hexToHsl(activeSeed);
+  const pSat = Math.max(55, Math.min(88, s));
+  const nSat = Math.max(8, Math.min(18, Math.round(pSat * 0.2)));
+  const b = document.body;
+
+  b.classList.toggle("dark-theme", darkMode);
+
+  if (darkMode) {
+    b.style.setProperty("--primary",              hsl(h, pSat, 74));
+    b.style.setProperty("--on-primary",           hsl(h, pSat, 14));
+    b.style.setProperty("--primary-container",    hsl(h, pSat, 23));
+    b.style.setProperty("--on-primary-container", hsl(h, pSat, 90));
+    b.style.setProperty("--bg",                   hsl(h, nSat, 7));
+    b.style.setProperty("--surface-low",          hsl(h, nSat, 11, 0.72));
+    b.style.setProperty("--surface",              hsl(h, nSat, 14, 0.76));
+    b.style.setProperty("--surface-high",         hsl(h, nSat, 20, 0.84));
+    b.style.setProperty("--text",                 hsl(h, nSat, 93));
+    b.style.setProperty("--muted",                hsl(h, nSat, 72));
+    b.style.setProperty("--outline",              hsl(h, nSat + 8, 65, 0.16));
+    b.style.setProperty("--blob-1",               hsl(h, pSat, 46, 0.34));
+    b.style.setProperty("--blob-2",               hsl(h + 38, pSat - 8, 42, 0.28));
+    b.style.setProperty("--blob-3",               hsl(h - 32, pSat - 14, 48, 0.20));
+  } else {
+    b.style.setProperty("--primary",              hsl(h, pSat, 36));
+    b.style.setProperty("--on-primary",           "#FFFFFF");
+    b.style.setProperty("--primary-container",    hsl(h, Math.min(72, pSat), 88));
+    b.style.setProperty("--on-primary-container", hsl(h, pSat, 14));
+    b.style.setProperty("--bg",                   hsl(h, nSat, 96));
+    b.style.setProperty("--surface-low",          "rgba(255, 255, 255, 0.62)");
+    b.style.setProperty("--surface",              "rgba(255, 255, 255, 0.74)");
+    b.style.setProperty("--surface-high",         hsl(h, nSat + 10, 91, 0.86));
+    b.style.setProperty("--text",                 hsl(h, nSat + 8, 12));
+    b.style.setProperty("--muted",                hsl(h, nSat + 4, 38));
+    b.style.setProperty("--outline",              hsl(h, nSat + 12, 20, 0.13));
+    b.style.setProperty("--blob-1",               hsl(h, pSat, 62, 0.30));
+    b.style.setProperty("--blob-2",               hsl(h + 40, pSat - 10, 68, 0.28));
+    b.style.setProperty("--blob-3",               hsl(h - 35, pSat - 12, 74, 0.24));
+  }
   renderSeedSwatches();
+}
+
+function applyCoverAccent(imgUrl) {
+  if (!followCover || !imgUrl) return;
+  try {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = 24; c.height = 24;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, 24, 24);
+        const data = ctx.getImageData(0, 0, 24, 24).data;
+        let bestScore = -1, bestHex = null;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+          if (a < 200) continue;
+          const hex = "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join("");
+          const { s, l } = hexToHsl(hex);
+          if (s < 28 || l < 20 || l > 86) continue;
+          const score = s * (1 - Math.abs(l - 50) / 50);
+          if (score > bestScore) { bestScore = score; bestHex = hex; }
+        }
+        if (bestHex) { activeSeed = bestHex; applyTheme(); }
+      } catch (_) {}
+    };
+    img.src = imgUrl;
+  } catch (_) {}
 }
 
 function setStatus(msg) { statusText.innerText = msg; }
@@ -31,7 +124,7 @@ function setProgress(pct) {
   percentText.innerText = `${v}%`;
 }
 
-// Navigation tabs
+// Navigation Tabs
 document.querySelectorAll(".nav-tab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active"));
@@ -53,9 +146,7 @@ document.querySelectorAll(".m3-chip").forEach(chip => {
 
 // Search
 document.getElementById("searchSubmitBtn").addEventListener("click", doSearch);
-document.getElementById("searchInput").addEventListener("keydown", e => {
-  if (e.key === "Enter") doSearch();
-});
+document.getElementById("searchInput").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
 
 async function doSearch() {
   const query = document.getElementById("searchInput").value.trim();
@@ -77,9 +168,10 @@ async function doSearch() {
 function renderResults(items) {
   const list = document.getElementById("resultsList");
   list.innerHTML = "";
-  items.forEach(item => {
+  items.forEach((item, idx) => {
     const card = document.createElement("div");
     card.className = "track-card";
+    card.style.animationDelay = `${Math.min(idx * 25, 220)}ms`;
     card.innerHTML = `
       <img src="${item.image_url}" alt="">
       <div class="track-info">
@@ -91,6 +183,7 @@ function renderResults(items) {
       </div>
     `;
     card.addEventListener("click", () => {
+      applyCoverAccent(item.image_url);
       if (item.track_type === "album") openAlbumDialog(item);
       else addToQueue(item);
     });
@@ -103,6 +196,7 @@ const albumDialog = document.getElementById("albumDialog");
 document.getElementById("closeAlbumBtn").addEventListener("click", () => albumDialog.close());
 
 async function openAlbumDialog(album) {
+  applyCoverAccent(album.image_url);
   document.getElementById("albumDialogTitle").innerText = `${album.artist} - ${album.title}`;
   const container = document.getElementById("albumTracksList");
   container.innerHTML = `<div class="track-artist" style="padding:10px;">Loading tracks...</div>`;
@@ -119,6 +213,7 @@ async function openAlbumDialog(album) {
     tracks.forEach((t, i) => {
       const row = document.createElement("div");
       row.className = "track-card";
+      row.style.animationDelay = `${Math.min(i * 18, 180)}ms`;
       row.innerHTML = `
         <span class="track-artist" style="width:22px;">${i + 1}.</span>
         <div class="track-info">
@@ -151,6 +246,10 @@ function renderQueue() {
   albumBox.innerHTML = "";
   trackBox.innerHTML = "";
 
+  const pendingCount = queue.filter(i => !String(i.status).startsWith("Saved")).length;
+  queueBadge.style.display = pendingCount > 0 ? "inline-block" : "none";
+  queueBadge.innerText = String(pendingCount);
+
   queue.forEach((item, idx) => {
     const card = document.createElement("div");
     card.className = "track-card";
@@ -173,6 +272,7 @@ function renderQueue() {
       renderQueue();
     });
     card.addEventListener("click", () => {
+      applyCoverAccent(item.image_url);
       if (item.track_type === "album") openAlbumDialog(item);
       else downloadSingle(item);
     });
@@ -184,6 +284,7 @@ function renderQueue() {
 
 async function downloadSingle(item) {
   if (!invoke) return;
+  applyCoverAccent(item.image_url);
   const arl = (currentArl || DEFAULT_ARL).trim();
   item.status = "Downloading...";
   renderQueue();
@@ -229,6 +330,9 @@ document.getElementById("clearDoneBtn").addEventListener("click", () => {
 document.getElementById("openFolderBtn").addEventListener("click", () => {
   if (invoke) invoke("open_storage_folder");
 });
+document.getElementById("drawerFolderBtn").addEventListener("click", () => {
+  if (invoke) invoke("open_storage_folder");
+});
 
 if (listen) {
   listen("download-progress", event => {
@@ -238,25 +342,45 @@ if (listen) {
   });
 }
 
-// Sandwich Menu & Settings Dialog
-const settingsDialog = document.getElementById("settingsDialog");
+// Left Side Settings Drawer
+const settingsDrawer = document.getElementById("settingsDrawer");
+const drawerBackdrop = document.getElementById("drawerBackdrop");
 const arlInput = document.getElementById("arlInput");
 const themeToggle = document.getElementById("themeToggle");
 const accentToggle = document.getElementById("accentToggle");
 
-document.getElementById("menuBtn").addEventListener("click", () => {
+function openDrawer() {
   arlInput.value = currentArl;
   themeToggle.checked = darkMode;
   accentToggle.checked = followCover;
-  settingsDialog.showModal();
+  settingsDrawer.classList.add("open");
+  drawerBackdrop.classList.add("open");
+  settingsDrawer.setAttribute("aria-hidden", "false");
+}
+function closeDrawer() {
+  settingsDrawer.classList.remove("open");
+  drawerBackdrop.classList.remove("open");
+  settingsDrawer.setAttribute("aria-hidden", "true");
+}
+
+document.getElementById("menuBtn").addEventListener("click", openDrawer);
+document.getElementById("closeSettingsBtn").addEventListener("click", closeDrawer);
+drawerBackdrop.addEventListener("click", closeDrawer);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+// Expandable ARL Guide Accordion
+const arlGuideToggle = document.getElementById("arlGuideToggle");
+const arlGuideContent = document.getElementById("arlGuideContent");
+arlGuideToggle.addEventListener("click", () => {
+  arlGuideToggle.classList.toggle("open");
+  arlGuideContent.classList.toggle("open");
 });
-document.getElementById("closeSettingsBtn").addEventListener("click", () => settingsDialog.close());
 
 document.getElementById("saveArlBtn").addEventListener("click", () => {
   currentArl = arlInput.value.trim() || DEFAULT_ARL;
   localStorage.setItem("umi_arl", currentArl);
   setStatus("ARL saved.");
-  settingsDialog.close();
+  closeDrawer();
 });
 document.getElementById("resetArlBtn").addEventListener("click", () => {
   currentArl = DEFAULT_ARL;
@@ -282,9 +406,12 @@ function renderSeedSwatches() {
   row.innerHTML = "";
   SEED_COLORS.forEach(hex => {
     const dot = document.createElement("button");
-    dot.className = "seed-dot" + (activeSeed.toLowerCase() === hex.toLowerCase() ? " selected" : "");
+    const isSel = activeSeed.toLowerCase() === hex.toLowerCase();
+    dot.className = "seed-dot" + (isSel ? " selected" : "");
     dot.style.background = hex;
-    dot.innerHTML = activeSeed.toLowerCase() === hex.toLowerCase() ? `<span class="material-icons">check</span>` : "";
+    const { l } = hexToHsl(hex);
+    dot.style.color = l > 65 ? "#111" : "#FFF";
+    dot.innerHTML = isSel ? `<span class="material-icons">check</span>` : "";
     dot.addEventListener("click", () => {
       activeSeed = hex;
       localStorage.setItem("umi_seed", hex);
