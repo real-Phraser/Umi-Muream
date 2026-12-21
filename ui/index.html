@@ -2,13 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Umi Muream</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700&display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
 </head>
 <body class="dark-theme">
-  <!-- Lightweight Animated Gradient Background + Subtle Matte Grain -->
   <div class="ambient-bg" aria-hidden="true">
     <div class="blob b1"></div>
     <div class="blob b2"></div>
@@ -16,20 +14,31 @@
   </div>
   <div class="grain-overlay" aria-hidden="true"></div>
 
-  <!-- Top App Bar -->
-  <header class="m3-top-bar">
-    <div class="top-left">
+  <!-- Theme-Matched Custom Title Bar / Top App Bar (Desktop draggable + Android safe) -->
+  <header class="m3-top-bar" data-tauri-drag-region>
+    <div class="top-left" data-tauri-drag-region>
       <button id="menuBtn" class="m3-icon-btn" title="Menu & Settings">
         <span class="material-icons">menu</span>
       </button>
-      <img id="logoImg" src="assets/muream.png" alt="Umi Muream" class="app-logo"
+      <img id="logoImg" src="assets/muream.png" alt="Umi Muream" class="app-logo" data-tauri-drag-region
            onerror="this.style.display='none'; document.getElementById('logoFallback').style.display='inline';">
-      <span id="logoFallback" class="app-title-fallback" style="display:none;">Umi Muream</span>
+      <span id="logoFallback" class="app-title-fallback" data-tauri-drag-region style="display:none;">Umi Muream</span>
     </div>
     <div class="top-right">
-      <button id="openFolderBtn" class="m3-tonal-btn">
+      <button id="openFolderBtn" class="m3-tonal-btn desktop-only">
         <span class="material-icons">folder</span> Open Folder
       </button>
+      <div class="win-controls desktop-only">
+        <button id="winMinBtn" class="m3-icon-btn win-btn" title="Minimize">
+          <span class="material-icons">remove</span>
+        </button>
+        <button id="winMaxBtn" class="m3-icon-btn win-btn" title="Maximize">
+          <span class="material-icons">crop_square</span>
+        </button>
+        <button id="winCloseBtn" class="m3-icon-btn win-btn win-close" title="Close">
+          <span class="material-icons">close</span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -71,6 +80,18 @@
         <button id="pauseBtn" class="m3-tonal-btn"><span class="material-icons">pause</span> Pause</button>
         <button id="clearDoneBtn" class="m3-tonal-btn"><span class="material-icons">done_all</span> Clear Done</button>
       </div>
+
+      <!-- Selection Mode Bar (Triggered by ⋮, Right-Click, or Long-Press) -->
+      <div id="selectionBar" class="selection-bar" style="display:none;">
+        <span id="selectionCount" class="sel-count">0 selected</span>
+        <div class="sel-btns">
+          <button id="selectAllBtn" class="m3-tonal-btn sm-btn"><span class="material-icons">select_all</span> Select All</button>
+          <button id="deleteSelectedBtn" class="m3-pill-btn sm-btn danger-btn"><span class="material-icons">delete</span> Delete</button>
+          <button id="deleteAllBtn" class="m3-tonal-btn sm-btn danger-outline"><span class="material-icons">delete_sweep</span> Delete All</button>
+          <button id="cancelSelBtn" class="m3-icon-btn sm-icon" title="Cancel"><span class="material-icons">close</span></button>
+        </div>
+      </div>
+
       <div class="queue-split">
         <div class="queue-panel">
           <h3 class="section-title"><span class="material-icons">album</span> Albums Queue</h3>
@@ -84,7 +105,7 @@
     </section>
   </main>
 
-  <!-- Bottom Progress Bar -->
+  <!-- Bottom Live Progress Bar -->
   <footer class="m3-bottom-bar">
     <div class="status-row">
       <span id="statusText">Ready</span>
@@ -107,6 +128,12 @@
     </div>
   </dialog>
 
+  <!-- Context Menu (Desktop right-click on Queue item) -->
+  <div id="ctxMenu" class="ctx-menu" style="display:none;">
+    <button id="ctxSelectBtn"><span class="material-icons">check_box</span> Select</button>
+    <button id="ctxDeleteBtn" class="danger-txt"><span class="material-icons">delete</span> Remove</button>
+  </div>
+
   <!-- Left Side Settings Drawer -->
   <div id="drawerBackdrop" class="drawer-backdrop"></div>
   <aside id="settingsDrawer" class="m3-drawer" aria-hidden="true">
@@ -121,7 +148,7 @@
     </div>
 
     <div class="drawer-scroll">
-      <!-- Category: Account & Deezer -->
+      <!-- Account & Deezer -->
       <div class="settings-group">
         <div class="group-title"><span class="material-icons">key</span> Account & Deezer</div>
         <label class="field-label" for="arlInput">Deezer ARL Cookie</label>
@@ -139,9 +166,9 @@
               <li>Open <b>deezer.com</b> in your browser and sign in.</li>
               <li>Right-click anywhere on the page and click <b>Inspect</b>.</li>
               <li>In <b>Chrome / Edge</b>, press <b>Ctrl + Shift + P</b>, type <b>Application</b>, and press Enter. (In <b>Firefox</b>, click <b>Storage</b>.)</li>
-              <li>On the left side, open <b>Cookies</b> → <b>https://www.deezer.com</b>.</li>
-              <li>Click the row named <b>arl</b> and copy its long <b>Value</b>.</li>
-              <li>Paste it into the box above and press <b>Save</b>.</li>
+              <li>Open <b>Cookies</b> → <b>https://www.deezer.com</b>.</li>
+              <li>Copy the <b>Value</b> of the cookie named <b>arl</b>.</li>
+              <li>Paste it above and press <b>Save</b>.</li>
             </ol>
             <p class="guide-note">Keep your ARL private — never share it with anyone.</p>
           </div>
@@ -151,7 +178,7 @@
         </button>
       </div>
 
-      <!-- Category: Appearance -->
+      <!-- Appearance -->
       <div class="settings-group">
         <div class="group-title"><span class="material-icons">palette</span> Appearance</div>
         <label class="toggle-row">
@@ -168,19 +195,20 @@
         </div>
       </div>
 
-      <!-- Category: Storage -->
+      <!-- Storage (Desktop buttons hidden on Android automatically) -->
       <div class="settings-group">
         <div class="group-title"><span class="material-icons">folder_open</span> Storage</div>
-        <p id="storagePathLabel" class="group-desc path-chip">Music/UmiMuream</p>
-        <button id="chooseFolderBtn" class="m3-pill-btn full-btn">
+        <p id="storagePathLabel" class="group-desc path-chip desktop-only">Music/UmiMuream</p>
+        <p class="group-desc android-only">Songs are saved automatically inside your phone's app Music folder.</p>
+        <button id="chooseFolderBtn" class="m3-pill-btn full-btn desktop-only">
           <span class="material-icons">drive_file_move</span> Choose Folder
         </button>
-        <button id="drawerFolderBtn" class="m3-tonal-btn full-btn">
+        <button id="drawerFolderBtn" class="m3-tonal-btn full-btn desktop-only">
           <span class="material-icons">folder</span> Open Music Folder
         </button>
       </div>
 
-      <!-- Category: Developer Options -->
+      <!-- Developer Options -->
       <div class="settings-group">
         <div class="group-title"><span class="material-icons">code</span> Developer Options</div>
         <button id="reportBugBtn" class="m3-tonal-btn full-btn">

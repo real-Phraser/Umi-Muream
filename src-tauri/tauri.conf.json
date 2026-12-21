@@ -14,9 +14,10 @@
         "title": "Umi Muream",
         "width": 880,
         "height": 900,
-        "minWidth": 700,
-        "minHeight": 680,
-        "center": true
+        "minWidth": 360,
+        "minHeight": 580,
+        "center": true,
+        "decorations": false
       }
     ],
     "security": {

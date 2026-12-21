@@ -36,6 +36,7 @@ struct ProgressPayload {
     track_id: String,
     percent: u32,
     status: String,
+    indeterminate: bool,
 }
 
 fn config_file_path(app: &tauri::AppHandle) -> Option<PathBuf> {
@@ -73,6 +74,7 @@ fn resolve_storage_dir(app: &tauri::AppHandle) -> PathBuf {
     default_storage_dir(app)
 }
 
+#[cfg(not(target_os = "android"))]
 fn save_storage_dir(app: &tauri::AppHandle, path: &PathBuf) -> Result<(), String> {
     let cfg = config_file_path(app).ok_or("Could not resolve config directory")?;
     if let Some(parent) = cfg.parent() {
@@ -86,12 +88,27 @@ fn derive_blowfish_key(track_id: &str) -> [u8; 16] {
     hasher.update(track_id.as_bytes());
     let md5_hex = format!("{:x}", hasher.finalize());
     let md5_bytes = md5_hex.as_bytes();
-
     let mut key = [0u8; 16];
     for i in 0..16 {
         key[i] = md5_bytes[i] ^ md5_bytes[i + 16] ^ BF_SECRET[i];
     }
     key
+}
+
+#[tauri::command]
+fn set_window_theme(window: tauri::Window, dark: bool) {
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = window.set_theme(if dark {
+            Some(tauri::Theme::Dark)
+        } else {
+            Some(tauri::Theme::Light)
+        });
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = (window, dark);
+    }
 }
 
 #[tauri::command]
@@ -104,6 +121,7 @@ fn pick_storage_folder(app: tauri::AppHandle) -> Result<String, String> {
     #[cfg(not(target_os = "android"))]
     {
         let current = resolve_storage_dir(&app);
+        let _ = fs::create_dir_all(&current);
         let picked = rfd::FileDialog::new()
             .set_title("Choose Music Storage Folder")
             .set_directory(&current)
@@ -116,7 +134,7 @@ fn pick_storage_folder(app: tauri::AppHandle) -> Result<String, String> {
     #[cfg(target_os = "android")]
     {
         let _ = app;
-        Err("Folder picker is available on desktop only.".into())
+        Err("Folder picker is desktop-only.".into())
     }
 }
 
@@ -217,6 +235,13 @@ async fn download_track(
     let storage = resolve_storage_dir(&app);
     fs::create_dir_all(&storage).map_err(|e| e.to_string())?;
 
+    let _ = app.emit("download-progress", ProgressPayload {
+        track_id: track_id.clone(),
+        percent: 0,
+        status: "Connecting...".into(),
+        indeterminate: true,
+    });
+
     let jar = reqwest::cookie::Jar::default();
     let deezer_url = "https://www.deezer.com".parse::<reqwest::Url>().unwrap();
     jar.add_cookie_str(&format!("arl={}; Domain=.deezer.com; Path=/", arl.trim()), &deezer_url);
@@ -294,6 +319,7 @@ async fn download_track(
     let mut out_file = File::create(&part_path).map_err(|e| e.to_string())?;
     let mut downloaded = 0u64;
     let mut chunk_idx = 0usize;
+    let mut last_pct: i32 = -1;
     let mut pending: Vec<u8> = Vec::new();
 
     while let Some(chunk) = stream.chunk().await.map_err(|e| e.to_string())? {
@@ -319,11 +345,23 @@ async fn download_track(
             chunk_idx += 1;
 
             if total_bytes > 0 {
-                let pct = ((downloaded as f64 / total_bytes as f64) * 100.0) as u32;
+                let pct = ((downloaded as f64 / total_bytes as f64) * 100.0).min(99.0) as i32;
+                if pct != last_pct {
+                    last_pct = pct;
+                    let _ = app.emit("download-progress", ProgressPayload {
+                        track_id: track_id.clone(),
+                        percent: pct as u32,
+                        status: format!("Downloading {}", title),
+                        indeterminate: false,
+                    });
+                }
+            } else if chunk_idx % 48 == 0 {
+                let mb = downloaded as f64 / (1024.0 * 1024.0);
                 let _ = app.emit("download-progress", ProgressPayload {
                     track_id: track_id.clone(),
-                    percent: pct.min(100),
-                    status: "Downloading".into(),
+                    percent: 0,
+                    status: format!("Downloading {:.1} MB...", mb),
+                    indeterminate: true,
                 });
             }
         }
@@ -357,7 +395,8 @@ async fn download_track(
     let _ = app.emit("download-progress", ProgressPayload {
         track_id: track_id.clone(),
         percent: 100,
-        status: "Saved".into(),
+        status: format!("Saved: {}", title),
+        indeterminate: false,
     });
 
     Ok(safe_filename)
@@ -377,6 +416,7 @@ pub fn run() {
             get_album_tracks,
             download_track,
             pause_download,
+            set_window_theme,
             get_storage_dir,
             pick_storage_folder,
             open_storage_folder

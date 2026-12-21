@@ -23,6 +23,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Ensure local fonts & Material Icons exist
+        shell: bash
+        run: |
+          mkdir -p ui/assets/fonts
+          [ -s ui/assets/fonts/MaterialIcons-Regular.ttf ] || curl -fsSL -o ui/assets/fonts/MaterialIcons-Regular.ttf "https://cdn.jsdelivr.net/gh/google/material-design-icons@master/font/MaterialIcons-Regular.ttf"
+          for F in Rubik-Light.ttf Rubik-Regular.ttf Rubik-Medium.ttf Rubik-SemiBold.ttf Rubik-Bold.ttf; do
+            [ -s "ui/assets/fonts/$F" ] || curl -fsSL -o "ui/assets/fonts/$F" "https://cdn.jsdelivr.net/gh/googlefonts/rubik@main/fonts/ttf/$F"
+          done
+
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
@@ -40,20 +49,13 @@ jobs:
       - name: Install Tauri v2 CLI
         run: npm install -g @tauri-apps/cli@latest
 
-      - name: Generate app icons from your icon
+      - name: Generate app icons
         shell: bash
         run: |
-          if [ -f "ui/assets/dddccc.png" ]; then
-            ICON_SRC="ui/assets/dddccc.png"
-          elif [ -f "src-tauri/icons/icon.png" ]; then
-            ICON_SRC="src-tauri/icons/icon.png"
-          elif [ -f "assets/dddccc.png" ]; then
-            ICON_SRC="assets/dddccc.png"
-          elif [ -f "dddccc.png" ]; then
-            ICON_SRC="dddccc.png"
-          else
-            echo "ERROR: No icon PNG found!" && exit 1
-          fi
+          if [ -f "ui/assets/dddccc.png" ]; then ICON_SRC="ui/assets/dddccc.png"
+          elif [ -f "src-tauri/icons/icon.png" ]; then ICON_SRC="src-tauri/icons/icon.png"
+          elif [ -f "assets/dddccc.png" ]; then ICON_SRC="assets/dddccc.png"
+          else echo "ERROR: No icon PNG found!" && exit 1; fi
           mkdir -p src-tauri/icons
           tauri icon "$ICON_SRC" -o src-tauri/icons
 
@@ -75,6 +77,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Ensure local fonts & Material Icons exist
+        run: |
+          mkdir -p ui/assets/fonts
+          [ -s ui/assets/fonts/MaterialIcons-Regular.ttf ] || curl -fsSL -o ui/assets/fonts/MaterialIcons-Regular.ttf "https://cdn.jsdelivr.net/gh/google/material-design-icons@master/font/MaterialIcons-Regular.ttf"
+          for F in Rubik-Light.ttf Rubik-Regular.ttf Rubik-Medium.ttf Rubik-SemiBold.ttf Rubik-Bold.ttf; do
+            [ -s "ui/assets/fonts/$F" ] || curl -fsSL -o "ui/assets/fonts/$F" "https://cdn.jsdelivr.net/gh/googlefonts/rubik@main/fonts/ttf/$F"
+          done
 
       - name: Install Java 17
         uses: actions/setup-java@v4
@@ -107,32 +117,38 @@ jobs:
       - name: Install Tauri v2 CLI
         run: npm install -g @tauri-apps/cli@latest
 
-      - name: Initialize Android project & apply icon
+      - name: Initialize Android & apply icon
         run: |
-          if [ -f "ui/assets/dddccc.png" ]; then
-            ICON_SRC="ui/assets/dddccc.png"
-          elif [ -f "src-tauri/icons/icon.png" ]; then
-            ICON_SRC="src-tauri/icons/icon.png"
-          elif [ -f "assets/dddccc.png" ]; then
-            ICON_SRC="assets/dddccc.png"
-          elif [ -f "dddccc.png" ]; then
-            ICON_SRC="dddccc.png"
-          else
-            echo "ERROR: No icon PNG found!" && exit 1
-          fi
+          if [ -f "ui/assets/dddccc.png" ]; then ICON_SRC="ui/assets/dddccc.png"
+          elif [ -f "src-tauri/icons/icon.png" ]; then ICON_SRC="src-tauri/icons/icon.png"
+          elif [ -f "assets/dddccc.png" ]; then ICON_SRC="assets/dddccc.png"
+          else echo "ERROR: No icon PNG found!" && exit 1; fi
           mkdir -p src-tauri/icons
           tauri icon "$ICON_SRC" -o src-tauri/icons
           tauri android init --ci
           tauri icon "$ICON_SRC" -o src-tauri/icons
 
-      - name: Build Android APK (ARM64)
-        run: tauri android build --debug --target aarch64 --apk
+      - name: Build Optimized Release Android APK (ARM64)
+        run: tauri android build --release --target aarch64 --apk
+
+      - name: Sign Release APK
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          mkdir -p apk-out
+          UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name "*unsigned*.apk" | head -n 1)
+          if [ -n "$UNSIGNED" ]; then
+            "$BT/zipalign" -f -p 4 "$UNSIGNED" aligned.apk
+            keytool -genkeypair -v -keystore release.keystore -alias umi -keyalg RSA -keysize 2048 -validity 10000 -storepass umimuream -keypass umimuream -dname "CN=UmiMuream,O=UmiMuream,C=US"
+            "$BT/apksigner" sign --ks release.keystore --ks-pass pass:umimuream --key-pass pass:umimuream --out apk-out/Umi-Muream-arm64.apk aligned.apk
+          else
+            find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" -exec cp {} apk-out/ \;
+          fi
 
       - name: Upload APK to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          files: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          files: apk-out/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
