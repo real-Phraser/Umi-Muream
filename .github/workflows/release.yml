@@ -27,10 +27,13 @@ jobs:
         shell: bash
         run: |
           mkdir -p ui/assets/fonts
-          [ -s ui/assets/fonts/MaterialIcons-Regular.ttf ] || curl -fsSL -o ui/assets/fonts/MaterialIcons-Regular.ttf "https://cdn.jsdelivr.net/gh/google/material-design-icons@master/font/MaterialIcons-Regular.ttf"
-          for F in Rubik-Light.ttf Rubik-Regular.ttf Rubik-Medium.ttf Rubik-SemiBold.ttf Rubik-Bold.ttf; do
-            [ -s "ui/assets/fonts/$F" ] || curl -fsSL -o "ui/assets/fonts/$F" "https://cdn.jsdelivr.net/gh/googlefonts/rubik@main/fonts/ttf/$F"
-          done
+          if [ ! -s ui/assets/fonts/Rubik.ttf ]; then
+            curl -fsSL --retry 3 --retry-delay 2 -o ui/assets/fonts/Rubik.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/rubik/Rubik%5Bwght%5D.ttf"
+          fi
+          if [ ! -s ui/assets/fonts/MaterialIcons-Regular.woff2 ] && [ ! -s ui/assets/fonts/MaterialIcons-Regular.ttf ]; then
+            curl -fsSL --retry 3 --retry-delay 2 -o ui/assets/fonts/MaterialIcons-Regular.woff2 "https://cdn.jsdelivr.net/npm/material-icons@latest/iconfont/MaterialIcons-Regular.woff2" \
+              || curl -fsSL --retry 3 --retry-delay 2 -o ui/assets/fonts/MaterialIcons-Regular.ttf "https://cdn.jsdelivr.net/npm/material-icon-font@3.0.1/iconfont/MaterialIcons-Regular.ttf"
+          fi
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -81,10 +84,13 @@ jobs:
       - name: Ensure local fonts & Material Icons exist
         run: |
           mkdir -p ui/assets/fonts
-          [ -s ui/assets/fonts/MaterialIcons-Regular.ttf ] || curl -fsSL -o ui/assets/fonts/MaterialIcons-Regular.ttf "https://cdn.jsdelivr.net/gh/google/material-design-icons@master/font/MaterialIcons-Regular.ttf"
-          for F in Rubik-Light.ttf Rubik-Regular.ttf Rubik-Medium.ttf Rubik-SemiBold.ttf Rubik-Bold.ttf; do
-            [ -s "ui/assets/fonts/$F" ] || curl -fsSL -o "ui/assets/fonts/$F" "https://cdn.jsdelivr.net/gh/googlefonts/rubik@main/fonts/ttf/$F"
-          done
+          if [ ! -s ui/assets/fonts/Rubik.ttf ]; then
+            curl -fsSL --retry 3 --retry-delay 2 -o ui/assets/fonts/Rubik.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/rubik/Rubik%5Bwght%5D.ttf"
+          fi
+          if [ ! -s ui/assets/fonts/MaterialIcons-Regular.woff2 ] && [ ! -s ui/assets/fonts/MaterialIcons-Regular.ttf ]; then
+            curl -fsSL --retry 3 --retry-delay 2 -o ui/assets/fonts/MaterialIcons-Regular.woff2 "https://cdn.jsdelivr.net/npm/material-icons@latest/iconfont/MaterialIcons-Regular.woff2" \
+              || curl -fsSL --retry 3 --retry-delay 2 -o ui/assets/fonts/MaterialIcons-Regular.ttf "https://cdn.jsdelivr.net/npm/material-icon-font@3.0.1/iconfont/MaterialIcons-Regular.ttf"
+          fi
 
       - name: Install Java 17
         uses: actions/setup-java@v4
