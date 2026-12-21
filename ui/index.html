@@ -1,27 +1,137 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <title>Umi Muream</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
 </head>
 <body class="dark-theme">
+  <!-- Top App Bar -->
   <header class="m3-top-bar">
-    <div class="left"><button id="menuBtn" class="m3-icon-btn"><span class="material-icons">menu</span></button><h2>Umi Muream</h2></div>
-    <button id="openFolderBtn" class="m3-tonal-btn"><span class="material-icons">folder</span> Open Folder</button>
-  </header>
-  <main class="content">
-    <div class="m3-search-bar">
-      <input type="text" id="searchInput" placeholder="Search tracks or albums...">
-      <button id="searchSubmitBtn" class="m3-pill-btn">Search</button>
+    <div class="top-left">
+      <button id="menuBtn" class="m3-icon-btn" title="Menu & Settings">
+        <span class="material-icons">menu</span>
+      </button>
+      <img id="logoImg" src="assets/muream.png" alt="Umi Muream" class="app-logo"
+           onerror="this.style.display='none'; document.getElementById('logoFallback').style.display='inline';">
+      <span id="logoFallback" class="app-title-fallback" style="display:none;">Umi Muream</span>
     </div>
-    <div id="resultsList" class="cards-list"></div>
+    <div class="top-right">
+      <button id="openFolderBtn" class="m3-tonal-btn">
+        <span class="material-icons">folder</span> Open Folder
+      </button>
+    </div>
+  </header>
+
+  <!-- Navigation Pills -->
+  <nav class="m3-nav-bar">
+    <button class="nav-tab active" data-tab="search">
+      <span class="material-icons">search</span> Search
+    </button>
+    <button class="nav-tab" data-tab="queue">
+      <span class="material-icons">queue_music</span> Queue
+    </button>
+  </nav>
+
+  <!-- Views -->
+  <main class="content-container">
+    <!-- Search View -->
+    <section id="searchView" class="view active">
+      <div class="m3-search-bar">
+        <span class="material-icons search-icon">search</span>
+        <input type="text" id="searchInput" placeholder="Search tracks or albums...">
+        <button id="searchSubmitBtn" class="m3-pill-btn">Search</button>
+      </div>
+      <div class="chips-row">
+        <button class="m3-chip active" data-type="track">
+          <span class="material-icons chip-check">check</span> Track
+        </button>
+        <button class="m3-chip" data-type="album">
+          <span class="material-icons chip-check">check</span> Album
+        </button>
+      </div>
+      <div id="resultsList" class="cards-list"></div>
+    </section>
+
+    <!-- Queue View -->
+    <section id="queueView" class="view">
+      <div class="queue-actions">
+        <button id="startAllBtn" class="m3-pill-btn"><span class="material-icons">play_arrow</span> Start All</button>
+        <button id="pauseBtn" class="m3-tonal-btn"><span class="material-icons">pause</span> Pause</button>
+        <button id="clearDoneBtn" class="m3-tonal-btn"><span class="material-icons">done_all</span> Clear Done</button>
+      </div>
+      <div class="queue-split">
+        <div class="queue-panel">
+          <h3 class="section-title"><span class="material-icons">album</span> Albums Queue</h3>
+          <div id="albumQueue" class="cards-list"></div>
+        </div>
+        <div class="queue-panel">
+          <h3 class="section-title"><span class="material-icons">music_note</span> Tracks Queue</h3>
+          <div id="trackQueue" class="cards-list"></div>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- Bottom Progress Bar -->
   <footer class="m3-bottom-bar">
-    <span id="statusText">Ready</span>
+    <div class="status-row">
+      <span id="statusText">Ready</span>
+      <span id="percentText">0%</span>
+    </div>
+    <div class="m3-progress-track">
+      <div id="progressBar" class="m3-progress-fill" style="width: 0%;"></div>
+    </div>
   </footer>
+
+  <!-- Album Tracks Dialog -->
+  <dialog id="albumDialog" class="m3-dialog">
+    <div class="dialog-header">
+      <h2 id="albumDialogTitle">Album Tracks</h2>
+      <button id="closeAlbumBtn" class="m3-icon-btn"><span class="material-icons">close</span></button>
+    </div>
+    <div id="albumTracksList" class="cards-list dialog-scroll"></div>
+    <div class="dialog-footer">
+      <button id="addFullAlbumBtn" class="m3-pill-btn"><span class="material-icons">album</span> Add Full Album</button>
+    </div>
+  </dialog>
+
+  <!-- Settings & Developer Options Dialog -->
+  <dialog id="settingsDialog" class="m3-dialog">
+    <div class="dialog-header">
+      <h2>Menu & Settings</h2>
+      <button id="closeSettingsBtn" class="m3-icon-btn"><span class="material-icons">close</span></button>
+    </div>
+    <div class="dialog-body">
+      <label class="field-label">Deezer ARL Cookie:</label>
+      <div class="arl-row">
+        <input type="password" id="arlInput" placeholder="Paste your Deezer ARL here">
+        <button id="saveArlBtn" class="m3-pill-btn"><span class="material-icons">check</span> Save</button>
+      </div>
+      <div class="toggle-row">
+        <span><span class="material-icons">dark_mode</span> Dark Theme</span>
+        <input type="checkbox" id="themeToggle" class="m3-switch" checked>
+      </div>
+      <div class="toggle-row">
+        <span><span class="material-icons">palette</span> Follow Album Cover Accent</span>
+        <input type="checkbox" id="accentToggle" class="m3-switch" checked>
+      </div>
+      <div class="seed-section">
+        <span class="field-label">Theme Color:</span>
+        <div id="seedSwatches" class="seed-row"></div>
+      </div>
+      <div class="dev-card">
+        <div class="dev-title"><span class="material-icons">code</span> Developer options</div>
+        <div class="dev-actions">
+          <button id="resetArlBtn" class="m3-tonal-btn"><span class="material-icons">restore</span> Reset Default ARL</button>
+          <button id="reportBugBtn" class="m3-tonal-btn"><span class="material-icons">bug_report</span> Bug Report</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <script src="app.js"></script>
 </body>
 </html>
