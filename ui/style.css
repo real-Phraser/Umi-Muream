@@ -520,3 +520,20 @@ body.dark-theme .about-logo { filter: invert(1) brightness(1.15); }
   65%  { transform: scale(1.15); }
   100% { transform: scale(1.08); }
 }
+
+.card-mini-progress {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--surface-high);
+  overflow: hidden;
+  margin-top: 5px;
+}
+.card-mini-fill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 99px;
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 0.16s linear;
+}
+.folder-toolbar { display: flex; gap: 8px; }

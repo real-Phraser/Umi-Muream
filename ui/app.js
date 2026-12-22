@@ -312,11 +312,15 @@ function renderQueue() {
       <div class="track-info">
         <div class="track-title">${escapeHtml(item.title)}</div>
         <div class="track-artist q-status">${escapeHtml(item.artist)} • ${escapeHtml(item.status || "Ready")}</div>
+        ${(item.percent > 0 && item.percent < 100) || activeDownloadIds.has(item.id)
+          ? `<div class="card-mini-progress"><div class="card-mini-fill" style="transform:scaleX(${(item.percent||0)/100})"></div></div>` : ""}
       </div>
       <div class="card-actions">
         ${selectionMode
           ? `<span class="material-icons sel-check">${isSel ? "check_box" : "check_box_outline_blank"}</span>`
-          : `<button class="m3-icon-btn dl-btn" title="Download"><span class="material-icons">download</span></button>
+          : `<button class="m3-icon-btn dl-btn" title="${activeDownloadIds.has(item.id) ? "Pause" : (item.percent > 0 && item.percent < 100 ? "Resume" : "Download")}">
+               <span class="material-icons">${activeDownloadIds.has(item.id) ? "pause" : (item.percent > 0 && item.percent < 100 ? "play_arrow" : "download")}</span>
+             </button>
              <button class="m3-icon-btn more-btn" title="More options"><span class="material-icons">more_vert</span></button>`}
       </div>
     `;
@@ -326,7 +330,12 @@ function renderQueue() {
     if (dlBtn) {
       dlBtn.addEventListener("click", e => {
         e.stopPropagation();
-        downloadSingle(item);
+        if (activeDownloadIds.has(item.id)) {
+          if (invoke) invoke("pause_item", { itemId: item.id });
+          setStatus(`Pausing ${item.title}...`);
+        } else {
+          downloadSingle(item);
+        }
       });
     }
 
@@ -371,6 +380,7 @@ function renderQueue() {
 }
 
 let activeDownloadItem = null;
+const activeDownloadIds = new Set();
 async function downloadSingle(item) {
   if (!invoke) return;
   activeDownloadItem = item;
@@ -417,14 +427,21 @@ if (listen) {
     const { percent, status, indeterminate } = event.payload;
     setProgress(percent, indeterminate);
     setStatus(indeterminate ? status : `${status} (${percent}%)`);
-    if (activeDownloadItem) {
-      activeDownloadItem.status = indeterminate ? status : `Downloading ${percent}%`;
-      const el = document.querySelector(`.track-card[data-track-id="${activeDownloadItem.id}"] .q-status`);
-      if (el) el.innerText = `${activeDownloadItem.artist} • ${activeDownloadItem.status}`;
+    const id = event.payload.item_id || (activeDownloadItem && activeDownloadItem.id);
+    const target = queue.find(q => q.id === id) || activeDownloadItem;
+    if (target) {
+      if (!indeterminate) target.percent = percent;
+      target.status = status;
+      const card = document.querySelector(`.track-card[data-track-id="${target.id}"]`);
+      if (card) {
+        const el = card.querySelector(".q-status");
+        if (el) el.innerText = `${target.artist} • ${target.status}`;
+        const fill = card.querySelector(".card-mini-fill");
+        if (fill && !indeterminate) fill.style.transform = `scaleX(${percent / 100})`;
+      }
     }
   });
 }
-
 // Desktop folder buttons
 if (!isAndroid) {
   document.getElementById("openFolderBtn")?.addEventListener("click", () => invoke && invoke("open_storage_folder"));
@@ -588,3 +605,57 @@ document.getElementById("aboutLinkBtn")?.addEventListener("click", e => {
   e.preventDefault();
   window.open("https://github.com/real-Phraser/Umi-Muream", "_blank");
 });
+
+// In-App Folder Picker for Android
+(function() {
+  if (!isAndroid) return;
+  const pathLbl = document.getElementById("storagePathLabel");
+  const chooseBtn = document.getElementById("chooseFolderBtn");
+  const dlg = document.getElementById("folderDialog");
+  const listEl = document.getElementById("folderList");
+  const curPathEl = document.getElementById("folderCurrentPath");
+  if (!chooseBtn || !dlg) return;
+
+  let browsingPath = "/storage/emulated/0/Music";
+  if (invoke && pathLbl) {
+    invoke("get_storage_dir").then(p => { if (p) { pathLbl.innerText = p; browsingPath = p; } }).catch(() => {});
+  }
+
+  async function loadDir(p) {
+    try {
+      const res = await invoke("list_directories", { path: p });
+      browsingPath = res.current;
+      curPathEl.innerText = res.current;
+      const frag = document.createDocumentFragment();
+      res.folders.forEach(name => {
+        const row = document.createElement("div");
+        row.className = "track-card";
+        row.innerHTML = `<span class="material-icons" style="color:var(--primary);">folder</span><div class="track-info"><div class="track-title">${escapeHtml(name)}</div></div>`;
+        row.addEventListener("click", () => loadDir(res.current.replace(/\/$/, "") + "/" + name));
+        frag.appendChild(row);
+      });
+      listEl.innerHTML = "";
+      listEl.appendChild(frag);
+      document.getElementById("folderUpBtn").onclick = () => { if (res.parent) loadDir(res.parent); };
+    } catch (err) {
+      listEl.innerHTML = `<p class="group-desc" style="color:var(--error);padding:8px;">${escapeHtml(String(err))}<br>Allow "All files access" in Android Settings.</p>`;
+    }
+  }
+
+  chooseBtn.addEventListener("click", () => { dlg.showModal(); loadDir(browsingPath); });
+  document.getElementById("closeFolderDlgBtn")?.addEventListener("click", () => dlg.close());
+  document.getElementById("folderNewBtn")?.addEventListener("click", async () => {
+    const name = prompt("New folder name:", "UmiMuream");
+    if (!name || !name.trim()) return;
+    try { loadDir(await invoke("create_folder", { parent: browsingPath, name: name.trim() })); }
+    catch (err) { setStatus(`Error: ${err}`); }
+  });
+  document.getElementById("folderSelectBtn")?.addEventListener("click", async () => {
+    try {
+      const saved = await invoke("set_storage_dir_cmd", { path: browsingPath });
+      if (pathLbl) pathLbl.innerText = saved;
+      setStatus("Storage folder updated.");
+      dlg.close();
+    } catch (err) { setStatus(`Error: ${err}`); }
+  });
+})();
