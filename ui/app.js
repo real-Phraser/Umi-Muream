@@ -249,7 +249,7 @@ document.addEventListener("click", hideCtxMenu);
 function openCtxMenuAt(x, y, idx) {
   ctxTargetIdx = idx;
   ctxMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - 180))}px`;
-  ctxMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - 190))}px`;
+  ctxMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - 150))}px`;
   ctxMenu.style.display = "flex";
 }
 document.getElementById("ctxDownloadBtn")?.addEventListener("click", () => {
@@ -571,5 +571,18 @@ pasteLinkBtn?.addEventListener("click", async () => {
     if (text) { linkInput.value = text.trim(); fetchFromLink(); }
   } catch (_) {
     setStatus("Long-press or press Ctrl+V inside the link box.");
+  }
+});
+
+// Download only the selected items in Queue
+document.getElementById("downloadSelectedBtn")?.addEventListener("click", async () => {
+  const targets = queue.filter((_, i) => selectedSet.has(i) && !String(queue[i].status).startsWith("Saved"));
+  setSelectionMode(false);
+  if (!targets.length) {
+    setStatus("No pending items selected.");
+    return;
+  }
+  for (const item of targets) {
+    await downloadSingle(item);
   }
 });
