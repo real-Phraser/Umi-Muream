@@ -380,13 +380,10 @@ async function downloadSingle(item) {
   renderQueue(); setStatus(`Connecting: ${item.title}`); setProgress(0, true);
   try {
     if (item.track_type === "album") {
-      const tracks = await invoke("get_album_tracks", { albumId: item.id, coverUrl: item.image_url });
-      for (let i = 0; i < tracks.length; i++) {
-        item.status = `Track ${i + 1}/${tracks.length}`;
-        renderQueue();
-        await invoke("download_track", { trackId: tracks[i].id, arl, subfolder: `${item.title} - ${item.artist}` });
-      }
-      item.status = `Saved (${tracks.length} tracks)`;
+      item.status = "Downloading album...";
+      renderQueue();
+      const count = await invoke("download_album", { albumId: item.id, subfolder: `${item.title} - ${item.artist}`, arl });
+      item.status = `Saved (${count} tracks)`;
     } else {
       await invoke("download_track", { trackId: item.id, arl });
       item.status = "Saved";
@@ -585,4 +582,9 @@ document.getElementById("downloadSelectedBtn")?.addEventListener("click", async 
   for (const item of targets) {
     await downloadSingle(item);
   }
+});
+
+document.getElementById("aboutLinkBtn")?.addEventListener("click", e => {
+  e.preventDefault();
+  window.open("https://github.com/real-Phraser/Umi-Muream", "_blank");
 });
