@@ -296,7 +296,9 @@ function addToQueue(item) {
 function renderQueue() {
   const albumBox = document.getElementById("albumQueue");
   const trackBox = document.getElementById("trackQueue");
-  albumBox.innerHTML = ""; trackBox.innerHTML = "";
+  if (!albumBox || !trackBox) return;
+  albumBox.innerHTML = "";
+  trackBox.innerHTML = "";
 
   const pending = queue.filter(i => !String(i.status).startsWith("Saved")).length;
   queueBadge.style.display = pending > 0 ? "inline-block" : "none";
@@ -304,33 +306,43 @@ function renderQueue() {
 
   queue.forEach((item, idx) => {
     const isSel = selectionMode && selectedSet.has(idx);
+    const isActive = activeDownloadIds.has(item.id);
+    const isPausing = pausingIds.has(item.id);
+    const isSaved = String(item.status || "").startsWith("Saved");
+    const isPartial = !isSaved && ((item.percent > 0 && item.percent < 100) || String(item.status || "").startsWith("Paused ("));
+    const showBar = isActive || (isPartial && item.percent > 0);
+    const iconName = isSaved ? "check_circle" : (isActive ? "pause" : (isPartial ? "play_arrow" : "download"));
+    const btnTitle = isSaved ? "Saved" : (isActive ? (isPausing ? "Pausing..." : "Pause") : (isPartial ? "Resume" : "Download"));
+
     const card = document.createElement("div");
     card.className = "track-card" + (isSel ? " selected" : "");
     card.dataset.trackId = item.id;
     card.innerHTML = `
-      <img src="${item.image_url}" alt="" loading="lazy">
+      <img src="${item.image_url}" alt="" loading="lazy" decoding="async">
       <div class="track-info">
         <div class="track-title">${escapeHtml(item.title)}</div>
         <div class="track-artist q-status">${escapeHtml(item.artist)} • ${escapeHtml(item.status || "Ready")}</div>
-        ${(item.percent > 0 && item.percent < 100) || activeDownloadIds.has(item.id)
-          ? `<div class="card-mini-progress"><div class="card-mini-fill" style="transform:scaleX(${(item.percent||0)/100})"></div></div>` : ""}
+        ${showBar ? `<div class="card-mini-progress"><div class="card-mini-fill" style="transform:scaleX(${(item.percent || 0) / 100})"></div></div>` : ""}
       </div>
       <div class="card-actions">
         ${selectionMode
           ? `<span class="material-icons sel-check">${isSel ? "check_box" : "check_box_outline_blank"}</span>`
-          : `<button class="m3-icon-btn dl-btn" title="${activeDownloadIds.has(item.id) ? "Pause" : (item.percent > 0 && item.percent < 100 ? "Resume" : "Download")}">
-               <span class="material-icons">${activeDownloadIds.has(item.id) ? "pause" : (item.percent > 0 && item.percent < 100 ? "play_arrow" : "download")}</span>
+          : `<button class="m3-icon-btn dl-btn" title="${btnTitle}" ${isSaved || isPausing ? "disabled" : ""}>
+               <span class="material-icons">${iconName}</span>
              </button>
              <button class="m3-icon-btn more-btn" title="More options"><span class="material-icons">more_vert</span></button>`}
       </div>
     `;
 
-    // Dedicated Download icon next to ⋮
     const dlBtn = card.querySelector(".dl-btn");
-    if (dlBtn) {
+    if (dlBtn && !isSaved) {
       dlBtn.addEventListener("click", e => {
         e.stopPropagation();
         if (activeDownloadIds.has(item.id)) {
+          if (pausingIds.has(item.id)) return;
+          pausingIds.add(item.id);
+          item.status = "Pausing...";
+          renderQueue();
           if (invoke) invoke("pause_item", { itemId: item.id });
           setStatus(`Pausing ${item.title}...`);
         } else {
@@ -339,7 +351,6 @@ function renderQueue() {
       });
     }
 
-    // ⋮ opens popup menu (Download, Download All, Select, Remove)
     const moreBtn = card.querySelector(".more-btn");
     if (moreBtn) {
       moreBtn.addEventListener("click", e => {
@@ -349,16 +360,14 @@ function renderQueue() {
       });
     }
 
-    // Right-click menu (Desktop)
     card.addEventListener("contextmenu", e => {
       e.preventDefault();
       openCtxMenuAt(e.clientX, e.clientY, idx);
     });
 
-    // Long-press (Android touch)
     let pressTimer = null;
     card.addEventListener("touchstart", () => {
-      pressTimer = setTimeout(() => { setSelectionMode(true, idx); }, 480);
+      pressTimer = setTimeout(() => setSelectionMode(true, idx), 480);
     }, { passive: true });
     card.addEventListener("touchend", () => clearTimeout(pressTimer));
     card.addEventListener("touchmove", () => clearTimeout(pressTimer));
@@ -367,7 +376,8 @@ function renderQueue() {
       if (selectionMode) {
         if (selectedSet.has(idx)) selectedSet.delete(idx);
         else selectedSet.add(idx);
-        updateSelectionBar(); renderQueue();
+        updateSelectionBar();
+        renderQueue();
         return;
       }
       applyCoverAccent(item.image_url);
@@ -381,30 +391,50 @@ function renderQueue() {
 
 let activeDownloadItem = null;
 const activeDownloadIds = new Set();
+const pausingIds = new Set();
 async function downloadSingle(item) {
-  if (!invoke) return;
+  if (!invoke || activeDownloadIds.has(item.id) || pausingIds.has(item.id)) return;
+  activeDownloadIds.add(item.id);
   activeDownloadItem = item;
   applyCoverAccent(item.image_url);
   const arl = (currentArl || DEFAULT_ARL).trim();
-  item.status = "Connecting...";
-  renderQueue(); setStatus(`Connecting: ${item.title}`); setProgress(0, true);
+  const isResume = item.percent > 0 && item.percent < 100;
+  item.status = isResume ? `Resuming (${item.percent}%)...` : "Connecting...";
+  renderQueue();
+  setStatus(item.status);
+  setProgress(item.percent || 0, !isResume);
   try {
     if (item.track_type === "album") {
-      item.status = "Downloading album...";
-      renderQueue();
-      const count = await invoke("download_album", { albumId: item.id, subfolder: `${item.title} - ${item.artist}`, arl });
+      const count = await invoke("download_album", {
+        albumId: item.id,
+        subfolder: `${item.title} - ${item.artist}`,
+        arl
+      });
       item.status = `Saved (${count} tracks)`;
     } else {
       await invoke("download_track", { trackId: item.id, arl });
       item.status = "Saved";
     }
-    setProgress(100, false); setStatus(`Saved: ${item.title}`);
+    item.percent = 100;
+    setProgress(100, false);
+    setStatus(`Saved: ${item.title}`);
   } catch (err) {
-    item.status = `Error: ${err}`;
-    setProgress(0, false); setStatus(`Error: ${err}`);
+    const msg = String(err);
+    if (msg.startsWith("Paused")) {
+      item.status = msg;
+      setStatus(`${item.title} — ${msg}`);
+    } else {
+      item.status = `Error: ${msg}`;
+      setProgress(0, false);
+      setStatus(`Error: ${msg}`);
+    }
+  } finally {
+    activeDownloadIds.delete(item.id);
+    pausingIds.delete(item.id);
+    if (activeDownloadItem && activeDownloadItem.id === item.id) activeDownloadItem = null;
+    saveQueue();
+    renderQueue();
   }
-  activeDownloadItem = null;
-  saveQueue(); renderQueue();
 }
 
 document.getElementById("startAllBtn").addEventListener("click", async () => {
@@ -424,20 +454,23 @@ document.getElementById("clearDoneBtn").addEventListener("click", () => {
 // Live Progress Listener (Updates bottom bar + active queue card!)
 if (listen) {
   listen("download-progress", event => {
-    const { percent, status, indeterminate } = event.payload;
+    const { item_id, percent, status, indeterminate } = event.payload;
+    const id = item_id || (activeDownloadItem && activeDownloadItem.id);
+    const target = queue.find(q => q.id === id) || activeDownloadItem;
+    if (activeDownloadItem && target && activeDownloadItem.id !== target.id && !activeDownloadIds.has(target.id)) return;
     setProgress(percent, indeterminate);
     setStatus(indeterminate ? status : `${status} (${percent}%)`);
-    const id = event.payload.item_id || (activeDownloadItem && activeDownloadItem.id);
-    const target = queue.find(q => q.id === id) || activeDownloadItem;
     if (target) {
-      if (!indeterminate) target.percent = percent;
+      if (!indeterminate && (percent >= (target.percent || 0) || String(status).startsWith("Saved"))) {
+        target.percent = percent;
+      }
       target.status = status;
       const card = document.querySelector(`.track-card[data-track-id="${target.id}"]`);
       if (card) {
         const el = card.querySelector(".q-status");
         if (el) el.innerText = `${target.artist} • ${target.status}`;
         const fill = card.querySelector(".card-mini-fill");
-        if (fill && !indeterminate) fill.style.transform = `scaleX(${percent / 100})`;
+        if (fill && !indeterminate) fill.style.transform = `scaleX(${(target.percent || 0) / 100})`;
       }
     }
   });

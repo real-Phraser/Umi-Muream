@@ -22,6 +22,7 @@ struct AppState {
     pause_all: Arc<AtomicBool>,
     paused_items: Mutex<HashMap<String, bool>>,
     active_downloads: Arc<AtomicUsize>,
+    active_items: Mutex<HashSet<String>>,
     http: reqwest::Client,
 }
 
@@ -37,6 +38,7 @@ impl Default for AppState {
             pause_all: Arc::new(AtomicBool::new(false)),
             paused_items: Mutex::new(HashMap::new()),
             active_downloads: Arc::new(AtomicUsize::new(0)),
+            active_items: Mutex::new(HashSet::new()),
             http,
         }
     }
@@ -58,6 +60,28 @@ fn clear_item_pause(state: &AppState, item_id: &str) {
     state.pause_all.store(false, Ordering::SeqCst);
     if let Ok(mut m) = state.paused_items.lock() {
         m.remove(item_id);
+    }
+}
+
+
+struct ActiveItemGuard<'a> {
+    state: &'a AppState,
+    id: String,
+}
+impl<'a> ActiveItemGuard<'a> {
+    fn acquire(state: &'a AppState, id: &str) -> Result<Self, String> {
+        let mut set = state.active_items.lock().map_err(|_| "Lock error".to_string())?;
+        if !set.insert(id.to_string()) {
+            return Err("Already downloading this item.".into());
+        }
+        Ok(Self { state, id: id.to_string() })
+    }
+}
+impl<'a> Drop for ActiveItemGuard<'a> {
+    fn drop(&mut self) {
+        if let Ok(mut set) = self.state.active_items.lock() {
+            set.remove(&self.id);
+        }
     }
 }
 
@@ -403,7 +427,7 @@ async fn download_track_internal(
 
             if total_bytes > 0 {
                 let pct = ((downloaded as f64 / total_bytes as f64) * 100.0).min(99.0) as i32;
-                if pct != last_pct {
+                if pct > last_pct {
                     last_pct = pct;
                     let label = match prefix {
                         Some(p) => format!("{} • {}", p, title),
@@ -462,7 +486,13 @@ async fn download_track_internal(
     if final_path.exists() {
         let _ = fs::remove_file(&final_path);
     }
-    fs::rename(&part_path, &final_path).map_err(|e| e.to_string())?;
+    if is_item_paused(state, item_id) {
+        return Err("Paused (99%)".into());
+    }
+    if !part_path.exists() {
+        return Err("Paused or temporary file was cleared. Tap Resume to continue.".into());
+    }
+    fs::rename(&part_path, &final_path).map_err(|e| format!("Save failed: {}", e))?;
 
     let _ = app.emit("download-progress", ProgressPayload {
         item_id: item_id.to_string(), track_id: track_id.to_string(),
@@ -673,6 +703,7 @@ async fn download_track(
     subfolder: Option<String>,
 ) -> Result<String, String> {
     clear_item_pause(&state, &track_id);
+    let _item_guard = ActiveItemGuard::acquire(&state, &track_id)?;
     let _guard = DownloadFlagGuard::new(&app, &state.active_downloads);
     download_track_internal(&app, &state, &track_id, &track_id, &arl, subfolder.as_deref(), None).await
 }
@@ -686,6 +717,7 @@ async fn download_album(
     arl: String,
 ) -> Result<usize, String> {
     clear_item_pause(&state, &album_id);
+    let _item_guard = ActiveItemGuard::acquire(&state, &album_id)?;
     let _guard = DownloadFlagGuard::new(&app, &state.active_downloads);
 
     let album_dir = resolve_storage_dir(&app).join(sanitize_name(&subfolder));
