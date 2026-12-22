@@ -448,3 +448,75 @@ body.dark-theme .about-logo { filter: invert(1) brightness(1.15); }
 .m3-top-bar, .m3-nav-bar {
   animation-fill-mode: backwards !important;
 }
+
+/* === Fix Chip Checkmark Bug + Smooth Checkmark & Spring Animations Everywhere === */
+.m3-chip {
+  overflow: hidden;
+  transition: background 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+              color 0.22s ease,
+              border-color 0.22s ease,
+              padding 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+              transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+.m3-chip .chip-check {
+  display: inline-flex !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  margin-right: -6px !important;
+  opacity: 0 !important;
+  transform: scale(0.3) rotate(-25deg);
+  overflow: hidden !important;
+  pointer-events: none;
+  font-size: 16px !important;
+  transition: width 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+              margin-right 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+              opacity 0.18s ease,
+              transform 0.30s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+.m3-chip.active .chip-check {
+  width: 17px !important;
+  min-width: 17px !important;
+  margin-right: 0 !important;
+  opacity: 1 !important;
+  transform: scale(1) rotate(0deg);
+}
+
+/* Smooth bouncy checkmark pop on Queue checkboxes & Theme color swatches */
+.sel-check,
+.seed-dot.selected .material-icons {
+  animation: checkPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes checkPop {
+  0%   { opacity: 0; transform: scale(0.35) rotate(-20deg); }
+  70%  { opacity: 1; transform: scale(1.16) rotate(4deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+/* Elastic M3 toggle switch thumb */
+.m3-switch::after {
+  transition: transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1),
+              width 0.16s ease,
+              background 0.2s ease !important;
+}
+.m3-switch:active::after { width: 22px; }
+
+/* Smooth nav tab & button feel */
+.nav-tab {
+  transition: background 0.26s cubic-bezier(0.2, 0.8, 0.2, 1),
+              color 0.2s ease,
+              transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+.nav-tab:active { transform: scale(0.95); }
+.seed-dot {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+              border-color 0.2s ease,
+              box-shadow 0.24s ease !important;
+}
+.seed-dot.selected {
+  animation: swatchPulse 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes swatchPulse {
+  0%   { transform: scale(0.88); }
+  65%  { transform: scale(1.15); }
+  100% { transform: scale(1.08); }
+}

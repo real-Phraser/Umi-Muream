@@ -358,8 +358,45 @@ jobs:
                   open(xp, "w", encoding="utf-8").write(x)
           '
 
+      - name: Use Google Maven Central mirror & cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.toml') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Configure Gradle mirror to avoid 429 rate limits
+        run: |
+          mkdir -p ~/.gradle
+          cat <<'EOF' > ~/.gradle/init.gradle
+          allprojects {
+            buildscript {
+              repositories {
+                maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                google()
+              }
+            }
+            repositories {
+              maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              google()
+            }
+          }
+          settingsEvaluated { settings ->
+            settings.pluginManagement {
+              repositories {
+                maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                google()
+                gradlePluginPortal()
+              }
+            }
+          }
+          EOF
+
       - name: Build Optimized Release Android APK (ARM64)
-        run: tauri android build --target aarch64 --apk
+        run: |
+          tauri android build --target aarch64 --apk || (sleep 15 && tauri android build --target aarch64 --apk)
 
       - name: Sign Release APK (Permanent Keystore when Secrets are set)
         env:
