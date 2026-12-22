@@ -297,6 +297,22 @@ jobs:
           m = re.match(r"^(\d+)\.(\d+)\.(\d+)$", tag)
           if m:
               vcode = int(m.group(1)) * 10000 + int(m.group(2)) * 100 + int(m.group(3))
+              for tp in glob.glob("src-tauri/gen/android/app/tauri.properties"):
+                  tlines = []
+                  has_vc = False
+                  has_vn = False
+                  for line in open(tp, "r", encoding="utf-8"):
+                      if line.startswith("tauri.android.versionCode="):
+                          tlines.append(f"tauri.android.versionCode={vcode}\n")
+                          has_vc = True
+                      elif line.startswith("tauri.android.versionName="):
+                          tlines.append(f"tauri.android.versionName={tag}\n")
+                          has_vn = True
+                      else:
+                          tlines.append(line)
+                  if not has_vc: tlines.append(f"tauri.android.versionCode={vcode}\n")
+                  if not has_vn: tlines.append(f"tauri.android.versionName={tag}\n")
+                  open(tp, "w", encoding="utf-8").writelines(tlines)
               for gp in glob.glob("src-tauri/gen/android/app/build.gradle*"):
                   g = open(gp, "r", encoding="utf-8").read()
                   g = re.sub(r"versionCode\s*=\s*\d+|versionCode\s+\d+", f"versionCode = {vcode}", g) if "versionCode =" in g else re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", g)
@@ -358,11 +374,11 @@ jobs:
           if [ -n "$UNSIGNED" ]; then
             "$BT/zipalign" -f -p 4 "$UNSIGNED" aligned.apk
             if [ -n "$KS_B64" ]; then
-              echo "$KS_B64" | base64 -d > release.jks
-              "$BT/apksigner" sign --ks release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" --out apk-out/Umi-Muream-arm64.apk aligned.apk
+              echo "$KS_B64" | tr -d " \r\n" | base64 -d > release.jks
+              "$BT/apksigner" sign --ks release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" --out apk-out/Umi-Muream-arm64.apk aligned.apk && echo "SIGNED WITH PERMANENT KEYSTORE ✓" && "$BT/apksigner" verify --print-certs apk-out/Umi-Muream-arm64.apk
               rm -f release.jks
             else
-              echo "WARNING: ANDROID_KEYSTORE_BASE64 secret not set yet; using temporary key."
+              echo "!!! ERROR WARNING: ANDROID_KEYSTORE_BASE64 SECRET IS MISSING - FUTURE UPDATES WILL CONFLICT !!!"
               keytool -genkeypair -v -keystore temp.jks -alias umi -keyalg RSA -keysize 2048 -validity 10000 -storepass umimuream -keypass umimuream -dname "CN=UmiMuream,O=UmiMuream,C=US"
               "$BT/apksigner" sign --ks temp.jks --ks-pass pass:umimuream --key-pass pass:umimuream --out apk-out/Umi-Muream-arm64.apk aligned.apk
             fi

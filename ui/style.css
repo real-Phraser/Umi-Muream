@@ -427,3 +427,24 @@ body.dark-theme .about-logo { filter: invert(1) brightness(1.15); }
   padding-top: 6px;
   border-top: 1px solid var(--outline);
 }
+
+/* === Smooth Material Icons Rendering on Windows (no clipping, no harsh hinting) === */
+.material-icons {
+  line-height: 1.25 !important;
+  overflow: visible !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  text-rendering: geometricPrecision !important;
+  font-feature-settings: 'liga' 1 !important;
+  -webkit-font-smoothing: auto !important;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.m3-nav-bar .material-icons { font-size: 22px; }
+.m3-pill-btn .material-icons,
+.m3-tonal-btn .material-icons { font-size: 20px; }
+.section-title .material-icons { font-size: 19px; }
+.m3-top-bar, .m3-nav-bar {
+  animation-fill-mode: backwards !important;
+}

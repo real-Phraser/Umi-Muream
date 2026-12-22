@@ -294,7 +294,23 @@ async fn download_track_internal(
 
     let results = &song_data["results"];
     let title = results["SNG_TITLE"].as_str().unwrap_or("Unknown Title");
-    let artist = results["ART_NAME"].as_str().unwrap_or("Unknown Artist");
+    let artist_owned: String = results["ARTISTS"]
+        .as_array()
+        .map(|arr| {
+            let mut names: Vec<String> = Vec::new();
+            for a in arr {
+                if let Some(n) = a["ART_NAME"].as_str() {
+                    let t = n.trim();
+                    if !t.is_empty() && !names.iter().any(|x| x.eq_ignore_ascii_case(t)) {
+                        names.push(t.to_string());
+                    }
+                }
+            }
+            names.join(", ")
+        })
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| results["ART_NAME"].as_str().unwrap_or("Unknown Artist").to_string());
+    let artist = artist_owned.as_str();
     let album = results["ALB_TITLE"].as_str().unwrap_or("Unknown Album");
     let alb_pic = results["ALB_PICTURE"].as_str().unwrap_or("");
     let track_token = results["TRACK_TOKEN"].as_str().unwrap_or("");
@@ -327,7 +343,12 @@ async fn download_track_internal(
     let mut stream = client.get(download_url).send().await.map_err(|e| e.to_string())?;
     let total_bytes = stream.content_length().unwrap_or(0);
 
-    let safe_filename = sanitize_name(&format!("{} - {}", artist, title)) + ".mp3";
+    let short_artist: String = if artist.chars().count() > 110 {
+        artist.chars().take(110).collect::<String>()
+    } else {
+        artist.to_string()
+    };
+    let safe_filename = sanitize_name(&format!("{} - {}", short_artist, title)) + ".mp3";
     let final_path = storage.join(&safe_filename);
     let part_path = storage.join(format!("{}.part", safe_filename));
 
