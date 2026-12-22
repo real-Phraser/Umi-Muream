@@ -52,9 +52,13 @@ jobs:
       - name: Install Tauri v2 CLI
         run: npm install -g @tauri-apps/cli@latest
 
-      - name: Generate app icons
+      - name: Sync version from tag & generate desktop icons
         shell: bash
         run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          if echo "$TAG" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            python3 -c "import json; p='src-tauri/tauri.conf.json'; d=json.load(open(p)); d['version']='$TAG'; json.dump(d,open(p,'w'),indent=2)"
+          fi
           if [ -f "ui/assets/dddccc.png" ]; then ICON_SRC="ui/assets/dddccc.png"
           elif [ -f "src-tauri/icons/icon.png" ]; then ICON_SRC="src-tauri/icons/icon.png"
           elif [ -f "assets/dddccc.png" ]; then ICON_SRC="assets/dddccc.png"
@@ -123,8 +127,12 @@ jobs:
       - name: Install Tauri v2 CLI
         run: npm install -g @tauri-apps/cli@latest
 
-      - name: Initialize Android & apply icon
+      - name: Sync version from tag, init Android, patch insets & adaptive/monochrome icons
         run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          if echo "$TAG" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            python3 -c "import json; p='src-tauri/tauri.conf.json'; d=json.load(open(p)); d['version']='$TAG'; json.dump(d,open(p,'w'),indent=2)"
+          fi
           if [ -f "ui/assets/dddccc.png" ]; then ICON_SRC="ui/assets/dddccc.png"
           elif [ -f "src-tauri/icons/icon.png" ]; then ICON_SRC="src-tauri/icons/icon.png"
           elif [ -f "assets/dddccc.png" ]; then ICON_SRC="assets/dddccc.png"
@@ -133,10 +141,13 @@ jobs:
           tauri icon "$ICON_SRC" -o src-tauri/icons
           tauri android init --ci
           tauri icon "$ICON_SRC" -o src-tauri/icons
-          python3 -c '
-          import glob, re
-          files = glob.glob("src-tauri/gen/android/app/src/main/java/**/MainActivity.kt", recursive=True)
-          for f in files:
+          pip install --quiet pillow
+          ICON_SRC="$ICON_SRC" TAG="$TAG" python3 -c '
+          import glob, os, re
+          from PIL import Image
+
+          # 1. Patch Android MainActivity.kt for exact native WindowInsets (no bar overlap)
+          for f in glob.glob("src-tauri/gen/android/app/src/main/java/**/MainActivity.kt", recursive=True):
               src = open(f, "r", encoding="utf-8").read()
               m = re.search(r"(package\s+[^\s]+)", src)
               pkg = m.group(1) if m else "package com.umimuream.music"
@@ -164,21 +175,81 @@ jobs:
           }
           """
               open(f, "w", encoding="utf-8").write(code)
-              print("Patched MainActivity.kt:", f)
+
+          # 2. Bump versionCode & versionName so Android updates smoothly without uninstalling
+          tag = os.environ.get("TAG", "")
+          m = re.match(r"^(\d+)\.(\d+)\.(\d+)$", tag)
+          if m:
+              vcode = int(m.group(1)) * 10000 + int(m.group(2)) * 100 + int(m.group(3))
+              for gp in glob.glob("src-tauri/gen/android/app/build.gradle*"):
+                  g = open(gp, "r", encoding="utf-8").read()
+                  g = re.sub(r"versionCode\s*=\s*\d+|versionCode\s+\d+", f"versionCode = {vcode}", g) if "versionCode =" in g else re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", g)
+                  g = re.sub(r"versionName\s*=\s*\"[^\"]*\"", f"versionName = \"{tag}\"", g) if "versionName =" in g else re.sub(r"versionName\s+\"[^\"]*\"", f"versionName \"{tag}\"", g)
+                  open(gp, "w", encoding="utf-8").write(g)
+
+          # 3. Pad Android adaptive icon foreground to 62% safe-zone so it fits inside every bubble!
+          def make_padded(src_path, size=432, ratio=0.62, white_only=False):
+              im = Image.open(src_path).convert("RGBA")
+              bbox = im.getbbox()
+              if bbox:
+                  im = im.crop(bbox)
+              if white_only:
+                  a = im.split()[3]
+                  w_im = Image.new("RGBA", im.size, (255, 255, 255, 255))
+                  w_im.putalpha(a)
+                  im = w_im
+              max_dim = int(size * ratio)
+              im.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+              canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              canvas.paste(im, ((size - im.width) // 2, (size - im.height) // 2), im)
+              return canvas
+
+          icon_src = os.environ["ICON_SRC"]
+          res_dir = "src-tauri/gen/android/app/src/main/res"
+          fg_hi = make_padded(icon_src, 432, 0.62, False)
+          for fp in glob.glob(res_dir + "/mipmap-*/ic_launcher_foreground.png"):
+              old = Image.open(fp)
+              fg_hi.resize(old.size, Image.Resampling.LANCZOS).save(fp)
+
+          # 4. Create Android 13+ white/monochrome themed icon
+          mono_src = "ui/assets/icon-monochrome.png" if os.path.isfile("ui/assets/icon-monochrome.png") else icon_src
+          mono_img = make_padded(mono_src, 432, 0.62, not os.path.isfile("ui/assets/icon-monochrome.png"))
+          os.makedirs(res_dir + "/drawable", exist_ok=True)
+          mono_img.save(res_dir + "/drawable/ic_launcher_monochrome.png")
+
+          # Ensure adaptive icon background is dark ocean slate & add <monochrome>
+          os.makedirs(res_dir + "/values", exist_ok=True)
+          for xp in glob.glob(res_dir + "/mipmap-anydpi-v26/ic_launcher*.xml"):
+              x = open(xp, "r", encoding="utf-8").read()
+              if "<monochrome" not in x:
+                  x = x.replace("</adaptive-icon>", "    <monochrome android:drawable=\"@drawable/ic_launcher_monochrome\" />\n</adaptive-icon>")
+                  open(xp, "w", encoding="utf-8").write(x)
           '
 
       - name: Build Optimized Release Android APK (ARM64)
         run: tauri android build --target aarch64 --apk
 
-      - name: Sign Release APK
+      - name: Sign Release APK (Permanent Keystore when Secrets are set)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           BT="$ANDROID_HOME/build-tools/34.0.0"
           mkdir -p apk-out
           UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name "*unsigned*.apk" | head -n 1)
           if [ -n "$UNSIGNED" ]; then
             "$BT/zipalign" -f -p 4 "$UNSIGNED" aligned.apk
-            keytool -genkeypair -v -keystore release.keystore -alias umi -keyalg RSA -keysize 2048 -validity 10000 -storepass umimuream -keypass umimuream -dname "CN=UmiMuream,O=UmiMuream,C=US"
-            "$BT/apksigner" sign --ks release.keystore --ks-pass pass:umimuream --key-pass pass:umimuream --out apk-out/Umi-Muream-arm64.apk aligned.apk
+            if [ -n "$KS_B64" ]; then
+              echo "$KS_B64" | base64 -d > release.jks
+              "$BT/apksigner" sign --ks release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" --out apk-out/Umi-Muream-arm64.apk aligned.apk
+              rm -f release.jks
+            else
+              echo "WARNING: ANDROID_KEYSTORE_BASE64 secret not set yet; using temporary key."
+              keytool -genkeypair -v -keystore temp.jks -alias umi -keyalg RSA -keysize 2048 -validity 10000 -storepass umimuream -keypass umimuream -dname "CN=UmiMuream,O=UmiMuream,C=US"
+              "$BT/apksigner" sign --ks temp.jks --ks-pass pass:umimuream --key-pass pass:umimuream --out apk-out/Umi-Muream-arm64.apk aligned.apk
+            fi
           else
             find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" -exec cp {} apk-out/ \;
           fi

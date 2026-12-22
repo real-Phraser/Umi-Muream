@@ -359,3 +359,6 @@ body.is-android .view.active {
   width: 38% !important;
   transform: none;
 }
+
+.dl-btn { width: 34px; height: 34px; color: var(--primary); }
+.dl-btn:hover { background: var(--primary-container); }

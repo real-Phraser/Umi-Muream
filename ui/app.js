@@ -246,11 +246,28 @@ function updateSelectionBar() {
 function hideCtxMenu() { ctxMenu.style.display = "none"; }
 document.addEventListener("click", hideCtxMenu);
 
-document.getElementById("ctxSelectBtn").addEventListener("click", () => {
+function openCtxMenuAt(x, y, idx) {
+  ctxTargetIdx = idx;
+  ctxMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - 180))}px`;
+  ctxMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - 190))}px`;
+  ctxMenu.style.display = "flex";
+}
+document.getElementById("ctxDownloadBtn")?.addEventListener("click", () => {
+  const item = queue[ctxTargetIdx];
+  hideCtxMenu();
+  if (item) downloadSingle(item);
+});
+document.getElementById("ctxDownloadAllBtn")?.addEventListener("click", async () => {
+  hideCtxMenu();
+  for (const item of [...queue]) {
+    if (!String(item.status).startsWith("Saved")) await downloadSingle(item);
+  }
+});
+document.getElementById("ctxSelectBtn")?.addEventListener("click", () => {
   if (ctxTargetIdx >= 0) setSelectionMode(true, ctxTargetIdx);
   hideCtxMenu();
 });
-document.getElementById("ctxDeleteBtn").addEventListener("click", () => {
+document.getElementById("ctxDeleteBtn")?.addEventListener("click", () => {
   if (ctxTargetIdx >= 0) { queue.splice(ctxTargetIdx, 1); saveQueue(); renderQueue(); }
   hideCtxMenu();
 });
@@ -299,26 +316,34 @@ function renderQueue() {
       <div class="card-actions">
         ${selectionMode
           ? `<span class="material-icons sel-check">${isSel ? "check_box" : "check_box_outline_blank"}</span>`
-          : `<button class="m3-icon-btn more-btn" title="Select / Options"><span class="material-icons">more_vert</span></button>`}
+          : `<button class="m3-icon-btn dl-btn" title="Download"><span class="material-icons">download</span></button>
+             <button class="m3-icon-btn more-btn" title="More options"><span class="material-icons">more_vert</span></button>`}
       </div>
     `;
 
-    // ⋮ button triggers selection mode directly
+    // Dedicated Download icon next to ⋮
+    const dlBtn = card.querySelector(".dl-btn");
+    if (dlBtn) {
+      dlBtn.addEventListener("click", e => {
+        e.stopPropagation();
+        downloadSingle(item);
+      });
+    }
+
+    // ⋮ opens popup menu (Download, Download All, Select, Remove)
     const moreBtn = card.querySelector(".more-btn");
     if (moreBtn) {
       moreBtn.addEventListener("click", e => {
         e.stopPropagation();
-        setSelectionMode(true, idx);
+        const r = moreBtn.getBoundingClientRect();
+        openCtxMenuAt(r.left - 120, r.bottom + 4, idx);
       });
     }
 
     // Right-click menu (Desktop)
     card.addEventListener("contextmenu", e => {
       e.preventDefault();
-      ctxTargetIdx = idx;
-      ctxMenu.style.left = `${Math.min(e.clientX, window.innerWidth - 170)}px`;
-      ctxMenu.style.top = `${Math.min(e.clientY, window.innerHeight - 100)}px`;
-      ctxMenu.style.display = "flex";
+      openCtxMenuAt(e.clientX, e.clientY, idx);
     });
 
     // Long-press (Android touch)
@@ -338,7 +363,6 @@ function renderQueue() {
       }
       applyCoverAccent(item.image_url);
       if (item.track_type === "album") openAlbumDialog(item);
-      else downloadSingle(item);
     });
 
     if (item.track_type === "album") albumBox.appendChild(card);
