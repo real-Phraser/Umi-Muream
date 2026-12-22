@@ -131,7 +131,7 @@ function setProgress(pct, indeterminate = false) {
   } else {
     progressBar.classList.remove("indeterminate");
     const v = Math.max(0, Math.min(100, Math.round(pct)));
-    progressBar.style.width = `${v}%`;
+    progressBar.style.transform = `scaleX(${v / 100})`;
     percentText.innerText = `${v}%`;
   }
 }
@@ -360,7 +360,7 @@ async function downloadSingle(item) {
       for (let i = 0; i < tracks.length; i++) {
         item.status = `Track ${i + 1}/${tracks.length}`;
         renderQueue();
-        await invoke("download_track", { trackId: tracks[i].id, arl });
+        await invoke("download_track", { trackId: tracks[i].id, arl, subfolder: `${item.title} - ${item.artist}` });
       }
       item.status = `Saved (${tracks.length} tracks)`;
     } else {
@@ -498,3 +498,54 @@ function escapeHtml(s) {
 
 applyTheme();
 renderQueue();
+
+// === Link Tab (Deezer & Spotify track / album links) ===
+const linkInput = document.getElementById("linkInput");
+const fetchLinkBtn = document.getElementById("fetchLinkBtn");
+const pasteLinkBtn = document.getElementById("pasteLinkBtn");
+const linkResultsList = document.getElementById("linkResultsList");
+
+async function fetchFromLink() {
+  if (!linkInput || !invoke) return;
+  const url = linkInput.value.trim();
+  if (!url) return;
+  setStatus("Reading link...");
+  linkResultsList.innerHTML = "";
+  try {
+    const items = await invoke("resolve_music_link", { url });
+    const frag = document.createDocumentFragment();
+    items.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "track-card";
+      card.innerHTML = `
+        <img src="${item.image_url}" alt="" loading="lazy">
+        <div class="track-info">
+          <div class="track-title">${escapeHtml(item.title)}</div>
+          <div class="track-artist">${escapeHtml(item.artist)}</div>
+        </div>
+        <div class="card-actions"><span class="material-icons">${item.track_type === "album" ? "album" : "add"}</span></div>
+      `;
+      card.addEventListener("click", () => {
+        applyCoverAccent(item.image_url);
+        if (item.track_type === "album") openAlbumDialog(item);
+        else addToQueue(item);
+      });
+      frag.appendChild(card);
+    });
+    linkResultsList.appendChild(frag);
+    setStatus(`Found ${items.length} match(es). Tap to add or open.`);
+  } catch (err) {
+    setStatus(`Link error: ${err}`);
+  }
+}
+
+fetchLinkBtn?.addEventListener("click", fetchFromLink);
+linkInput?.addEventListener("keydown", e => { if (e.key === "Enter") fetchFromLink(); });
+pasteLinkBtn?.addEventListener("click", async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) { linkInput.value = text.trim(); fetchFromLink(); }
+  } catch (_) {
+    setStatus("Long-press or press Ctrl+V inside the link box.");
+  }
+});

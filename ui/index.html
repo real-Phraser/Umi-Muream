@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Umi Muream</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -47,6 +47,9 @@
     <button class="nav-tab active" data-tab="search">
       <span class="material-icons">search</span> Search
     </button>
+    <button class="nav-tab" data-tab="link">
+      <span class="material-icons">link</span> Link
+    </button>
     <button class="nav-tab" data-tab="queue">
       <span class="material-icons">queue_music</span> Queue
       <span id="queueBadge" class="nav-badge" style="display:none;">0</span>
@@ -71,6 +74,18 @@
         </button>
       </div>
       <div id="resultsList" class="cards-list"></div>
+    </section>
+
+    <!-- Link View (Deezer & Spotify URLs) -->
+    <section id="linkView" class="view">
+      <div class="m3-search-bar">
+        <span class="material-icons search-icon">link</span>
+        <input type="text" id="linkInput" placeholder="Paste Deezer or Spotify track / album link...">
+        <button id="pasteLinkBtn" class="m3-icon-btn sm-icon" title="Paste"><span class="material-icons">content_paste</span></button>
+        <button id="fetchLinkBtn" class="m3-pill-btn">Find</button>
+      </div>
+      <p class="link-hint">Supports <b>Deezer</b> and <b>Spotify</b> track, album, and short share links.</p>
+      <div id="linkResultsList" class="cards-list"></div>
     </section>
 
     <!-- Queue View -->

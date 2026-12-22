@@ -16,9 +16,24 @@ type BfCbc = cbc::Decryptor<Blowfish>;
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const BF_SECRET: &[u8] = b"g4el58wc0zvf9na1";
 
-#[derive(Default)]
 struct AppState {
     pause_flag: Arc<AtomicBool>,
+    http: reqwest::Client,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        let mut headers = HeaderMap::new();
+        headers.insert(USER_AGENT, HeaderValue::from_static(UA));
+        let http = reqwest::Client::builder()
+            .default_headers(headers)
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self {
+            pause_flag: Arc::new(AtomicBool::new(false)),
+            http,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -37,6 +52,15 @@ struct ProgressPayload {
     percent: u32,
     status: String,
     indeterminate: bool,
+}
+
+fn sanitize_name(name: &str) -> String {
+    let cleaned = name
+        .replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "_")
+        .trim()
+        .trim_end_matches('.')
+        .to_string();
+    if cleaned.is_empty() { "Unknown".into() } else { cleaned }
 }
 
 fn config_file_path(app: &tauri::AppHandle) -> Option<PathBuf> {
@@ -95,6 +119,80 @@ fn derive_blowfish_key(track_id: &str) -> [u8; 16] {
     key
 }
 
+fn decode_html_entities(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#x27;", "'")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+}
+
+fn extract_tag_between(html: &str, start_marker: &str, end_marker: &str) -> Option<String> {
+    let start = html.find(start_marker)? + start_marker.len();
+    let rest = &html[start..];
+    let end = rest.find(end_marker)?;
+    Some(decode_html_entities(rest[..end].trim()))
+}
+
+fn extract_id_after(url: &str, segment: &str) -> Option<String> {
+    let idx = url.find(segment)? + segment.len();
+    let rest = &url[idx..];
+    let id: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect();
+    if id.is_empty() { None } else { Some(id) }
+}
+
+async fn deezer_search_internal(
+    client: &reqwest::Client,
+    query: &str,
+    search_type: &str,
+) -> Result<Vec<TrackItem>, String> {
+    let enc_q = urlencoding::encode(query);
+    let url = format!("https://api.deezer.com/search/{}?q={}", search_type, enc_q);
+
+    let res = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mut items = Vec::new();
+    if let Some(data) = res["data"].as_array() {
+        for obj in data {
+            let id = obj["id"].to_string();
+            let title = obj["title"].as_str().unwrap_or("").to_string();
+            let artist = obj["artist"]["name"].as_str().unwrap_or("").to_string();
+            let img = obj["cover_small"]
+                .as_str()
+                .or_else(|| obj["cover_medium"].as_str())
+                .or_else(|| obj["album"]["cover_small"].as_str())
+                .or_else(|| obj["album"]["cover_medium"].as_str())
+                .unwrap_or("")
+                .to_string();
+
+            if !id.is_empty() && !title.is_empty() {
+                items.push(TrackItem {
+                    id,
+                    title,
+                    artist,
+                    album: obj["album"]["title"].as_str().map(String::from),
+                    image_url: img,
+                    track_type: search_type.to_string(),
+                });
+            }
+        }
+    }
+    Ok(items)
+}
+
 #[tauri::command]
 fn set_window_theme(window: tauri::Window, dark: bool) {
     #[cfg(not(target_os = "android"))]
@@ -149,58 +247,187 @@ fn open_storage_folder(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-async fn search_deezer(query: String, search_type: String) -> Result<Vec<TrackItem>, String> {
-    let client = reqwest::Client::new();
-    let enc_q = urlencoding::encode(&query);
-    let url = format!("https://api.deezer.com/search/{}?q={}", search_type, enc_q);
-
-    let res = client
-        .get(&url)
-        .header(USER_AGENT, UA)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .json::<serde_json::Value>()
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let mut items = Vec::new();
-    if let Some(data) = res["data"].as_array() {
-        for obj in data {
-            let id = obj["id"].to_string();
-            let title = obj["title"].as_str().unwrap_or("").to_string();
-            let artist = obj["artist"]["name"].as_str().unwrap_or("").to_string();
-            let img = obj["cover_small"]
-                .as_str()
-                .or_else(|| obj["cover_medium"].as_str())
-                .or_else(|| obj["album"]["cover_small"].as_str())
-                .or_else(|| obj["album"]["cover_medium"].as_str())
-                .unwrap_or("")
-                .to_string();
-
-            if !id.is_empty() && !title.is_empty() {
-                items.push(TrackItem {
-                    id,
-                    title,
-                    artist,
-                    album: obj["album"]["title"].as_str().map(String::from),
-                    image_url: img,
-                    track_type: search_type.clone(),
-                });
-            }
-        }
-    }
-    Ok(items)
+async fn search_deezer(
+    state: State<'_, AppState>,
+    query: String,
+    search_type: String,
+) -> Result<Vec<TrackItem>, String> {
+    deezer_search_internal(&state.http, &query, &search_type).await
 }
 
 #[tauri::command]
-async fn get_album_tracks(album_id: String, cover_url: String) -> Result<Vec<TrackItem>, String> {
-    let client = reqwest::Client::new();
+async fn resolve_music_link(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<Vec<TrackItem>, String> {
+    let raw = url.trim().to_string();
+    if raw.is_empty() {
+        return Err("Please paste a Deezer or Spotify link.".into());
+    }
+
+    // Resolve short links (spotify.link, deezer.page.link, link.deezer.com)
+    let mut final_url = raw.clone();
+    if raw.contains("spotify.link") || raw.contains("deezer.page.link") || raw.contains("link.deezer.com") {
+        if let Ok(resp) = state.http.get(&raw).send().await {
+            final_url = resp.url().to_string();
+        }
+    }
+
+    // 1. Direct Deezer track link
+    if final_url.contains("deezer.com") {
+        if let Some(id) = extract_id_after(&final_url, "/track/") {
+            let api_url = format!("https://api.deezer.com/track/{}", id);
+            let obj: serde_json::Value = state
+                .http
+                .get(&api_url)
+                .send().await.map_err(|e| e.to_string())?
+                .json().await.map_err(|e| e.to_string())?;
+            if let Some(title) = obj["title"].as_str() {
+                let img = obj["album"]["cover_small"]
+                    .as_str()
+                    .or_else(|| obj["album"]["cover_medium"].as_str())
+                    .unwrap_or("")
+                    .to_string();
+                return Ok(vec![TrackItem {
+                    id,
+                    title: title.to_string(),
+                    artist: obj["artist"]["name"].as_str().unwrap_or("").to_string(),
+                    album: obj["album"]["title"].as_str().map(String::from),
+                    image_url: img,
+                    track_type: "track".into(),
+                }]);
+            }
+            return Err("Deezer track not found.".into());
+        }
+        if let Some(id) = extract_id_after(&final_url, "/album/") {
+            let api_url = format!("https://api.deezer.com/album/{}", id);
+            let obj: serde_json::Value = state
+                .http
+                .get(&api_url)
+                .send().await.map_err(|e| e.to_string())?
+                .json().await.map_err(|e| e.to_string())?;
+            if let Some(title) = obj["title"].as_str() {
+                let img = obj["cover_small"]
+                    .as_str()
+                    .or_else(|| obj["cover_medium"].as_str())
+                    .unwrap_or("")
+                    .to_string();
+                return Ok(vec![TrackItem {
+                    id,
+                    title: title.to_string(),
+                    artist: obj["artist"]["name"].as_str().unwrap_or("").to_string(),
+                    album: Some(title.to_string()),
+                    image_url: img,
+                    track_type: "album".into(),
+                }]);
+            }
+            return Err("Deezer album not found.".into());
+        }
+        return Err("Unsupported Deezer link. Use a track or album link.".into());
+    }
+
+    // 2. Spotify track or album link -> resolve metadata -> search matching Deezer items
+    if final_url.contains("spotify.com") {
+        let is_album = final_url.contains("/album/");
+        let search_type = if is_album { "album" } else { "track" };
+        let id = if is_album {
+            extract_id_after(&final_url, "/album/")
+        } else {
+            extract_id_after(&final_url, "/track/")
+        }
+        .ok_or("Unsupported Spotify link. Use a track or album link.")?;
+
+        let canonical = format!("https://open.spotify.com/{}/{}", search_type, id);
+        let mut title = String::new();
+        let mut artist = String::new();
+
+        // Try fetching page HTML to read title & artist
+        if let Ok(resp) = state
+            .http
+            .get(&canonical)
+            .header(USER_AGENT, "facebookexternalhit/1.1")
+            .send()
+            .await
+        {
+            if let Ok(html) = resp.text().await {
+                if let Some(raw_title) = extract_tag_between(&html, "<title>", "</title>") {
+                    let base = raw_title.split(" | Spotify").next().unwrap_or(&raw_title).trim();
+                    for sep in [
+                        " - song and lyrics by ",
+                        " - song by ",
+                        " - Single by ",
+                        " - Album by ",
+                        " - EP by ",
+                    ] {
+                        if let Some((t, a)) = base.split_once(sep) {
+                            title = t.trim().to_string();
+                            artist = a.trim().to_string();
+                            break;
+                        }
+                    }
+                    if title.is_empty() {
+                        title = base.to_string();
+                    }
+                }
+                if artist.is_empty() {
+                    if let Some(desc) = extract_tag_between(&html, "property=\"og:description\" content=\"", "\"") {
+                        if let Some(first) = desc.split('\u{00b7}').next() {
+                            artist = first.trim().to_string();
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fallback to public Spotify oEmbed endpoint
+        if title.is_empty() {
+            let oembed_url = format!(
+                "https://open.spotify.com/oembed?url={}",
+                urlencoding::encode(&canonical)
+            );
+            if let Ok(resp) = state.http.get(&oembed_url).send().await {
+                if let Ok(json) = resp.json::<serde_json::Value>().await {
+                    title = json["title"].as_str().unwrap_or("").to_string();
+                    artist = json["author_name"].as_str().unwrap_or("").to_string();
+                }
+            }
+        }
+
+        if title.is_empty() {
+            return Err("Could not read Spotify link details. Try searching by name.".into());
+        }
+
+        let query = if artist.is_empty() {
+            title.clone()
+        } else {
+            format!("{} {}", artist, title)
+        };
+
+        let mut matches = deezer_search_internal(&state.http, &query, search_type).await?;
+        if matches.is_empty() && !artist.is_empty() {
+            matches = deezer_search_internal(&state.http, &title, search_type).await?;
+        }
+        matches.truncate(6);
+        if matches.is_empty() {
+            return Err(format!("No Deezer match found for \"{}\".", query));
+        }
+        return Ok(matches);
+    }
+
+    Err("Please paste a valid Deezer or Spotify track/album link.".into())
+}
+
+#[tauri::command]
+async fn get_album_tracks(
+    state: State<'_, AppState>,
+    album_id: String,
+    cover_url: String,
+) -> Result<Vec<TrackItem>, String> {
     let url = format!("https://api.deezer.com/album/{}/tracks", album_id);
 
-    let res = client
+    let res = state
+        .http
         .get(&url)
-        .header(USER_AGENT, UA)
         .send()
         .await
         .map_err(|e| e.to_string())?
@@ -230,9 +457,16 @@ async fn download_track(
     state: State<'_, AppState>,
     track_id: String,
     arl: String,
+    subfolder: Option<String>,
 ) -> Result<String, String> {
     state.pause_flag.store(false, Ordering::SeqCst);
-    let storage = resolve_storage_dir(&app);
+    let mut storage = resolve_storage_dir(&app);
+    if let Some(sub) = subfolder {
+        let trimmed = sub.trim();
+        if !trimmed.is_empty() {
+            storage = storage.join(sanitize_name(trimmed));
+        }
+    }
     fs::create_dir_all(&storage).map_err(|e| e.to_string())?;
 
     let _ = app.emit("download-progress", ProgressPayload {
@@ -311,8 +545,7 @@ async fn download_track(
     let mut stream = client.get(download_url).send().await.map_err(|e| e.to_string())?;
     let total_bytes = stream.content_length().unwrap_or(0);
 
-    let safe_filename = format!("{} - {}.mp3", artist, title)
-        .replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "_");
+    let safe_filename = sanitize_name(&format!("{} - {}", artist, title)) + ".mp3";
     let final_path = storage.join(&safe_filename);
     let part_path = storage.join(format!("{}.part", safe_filename));
 
@@ -355,7 +588,7 @@ async fn download_track(
                         indeterminate: false,
                     });
                 }
-            } else if chunk_idx % 48 == 0 {
+            } else if chunk_idx % 64 == 0 {
                 let mb = downloaded as f64 / (1024.0 * 1024.0);
                 let _ = app.emit("download-progress", ProgressPayload {
                     track_id: track_id.clone(),
@@ -413,6 +646,7 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             search_deezer,
+            resolve_music_link,
             get_album_tracks,
             download_track,
             pause_download,

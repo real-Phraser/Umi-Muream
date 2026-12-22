@@ -133,6 +133,39 @@ jobs:
           tauri icon "$ICON_SRC" -o src-tauri/icons
           tauri android init --ci
           tauri icon "$ICON_SRC" -o src-tauri/icons
+          python3 -c '
+          import glob, re
+          files = glob.glob("src-tauri/gen/android/app/src/main/java/**/MainActivity.kt", recursive=True)
+          for f in files:
+              src = open(f, "r", encoding="utf-8").read()
+              m = re.search(r"(package\s+[^\s]+)", src)
+              pkg = m.group(1) if m else "package com.umimuream.music"
+              code = pkg + """
+
+          import android.graphics.Color
+          import android.os.Bundle
+          import android.view.View
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowInsetsCompat
+
+          class MainActivity : TauriActivity() {
+            override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              window.decorView.setBackgroundColor(Color.parseColor("#0B1218"))
+              val contentView = findViewById<View>(android.R.id.content)
+              ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, insets ->
+                val bars = insets.getInsets(
+                  WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                WindowInsetsCompat.CONSUMED
+              }
+            }
+          }
+          """
+              open(f, "w", encoding="utf-8").write(code)
+              print("Patched MainActivity.kt:", f)
+          '
 
       - name: Build Optimized Release Android APK (ARM64)
         run: tauri android build --target aarch64 --apk

@@ -299,3 +299,63 @@ body.is-android .queue-split { grid-template-columns: 1fr; }
 .dialog-header h2 { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dialog-scroll { max-height: 360px; overflow-y: auto; }
 .dialog-footer { display: flex; justify-content: flex-end; margin-top: 14px; }
+
+/* === Fast Native Performance Optimizations (Especially Android) === */
+button, .nav-tab, .m3-chip, .track-card { touch-action: manipulation; }
+.content-container, .drawer-scroll, .dialog-scroll {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.track-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 66px;
+}
+.link-hint {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 6px;
+}
+
+/* Zero-cost GPU gradients on Android (removes heavy blur & SVG noise) */
+body.is-android {
+  height: 100dvh;
+  background-image:
+    radial-gradient(circle at 12% 10%, var(--blob-1) 0%, transparent 48%),
+    radial-gradient(circle at 90% 90%, var(--blob-2) 0%, transparent 50%);
+}
+body.is-android .ambient-bg,
+body.is-android .grain-overlay {
+  display: none !important;
+}
+body.is-android .m3-top-bar,
+body.is-android .m3-nav-bar,
+body.is-android .m3-search-bar,
+body.is-android .track-card,
+body.is-android .queue-panel,
+body.is-android .m3-bottom-bar,
+body.is-android .m3-drawer,
+body.is-android .m3-dialog,
+body.is-android .selection-bar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+body.is-android .m3-top-bar,
+body.is-android .m3-nav-bar,
+body.is-android .track-card,
+body.is-android .view.active {
+  animation: none !important;
+}
+
+/* GPU-only progress bar fill */
+.m3-progress-fill {
+  width: 100% !important;
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 0.16s linear;
+}
+.m3-progress-fill.indeterminate {
+  width: 38% !important;
+  transform: none;
+}
