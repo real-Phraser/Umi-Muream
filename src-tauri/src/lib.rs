@@ -567,8 +567,7 @@ fn pick_storage_folder(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn open_storage_folder,
-            open_external_url(app: tauri::AppHandle) {
+fn open_storage_folder(app: tauri::AppHandle) {
     let dir = resolve_storage_dir(&app);
     let _ = fs::create_dir_all(&dir);
     #[cfg(not(target_os = "android"))]
