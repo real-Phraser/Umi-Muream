@@ -834,3 +834,28 @@ body.dark-theme .about-logo { filter: invert(1) brightness(1.15); }
   flex-shrink: 0 !important;
   padding: 0 !important;
 }
+
+/* === Symmetric Centering for Home Slide on Android & Desktop === */
+.home-slide {
+  padding: 10px 14px !important;
+  box-sizing: border-box !important;
+}
+.slide-hero {
+  padding: 10px 14px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+.hero-box {
+  display: inline-flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  max-width: 94% !important;
+  margin: 0 auto !important;
+}
+.slide-indicator {
+  right: 6px !important;
+  pointer-events: auto !important;
+}
