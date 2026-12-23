@@ -44,7 +44,8 @@
 
   <!-- Navigation Pills -->
   <nav class="m3-nav-bar">
-    <button class="nav-tab active" data-tab="search">
+    <button class="nav-tab active" data-tab="home"><span class="material-icons">home</span> Home</button>
+    <button class="nav-tab" data-tab="search">
       <span class="material-icons">search</span> Search
     </button>
     <button class="nav-tab" data-tab="link">
@@ -58,8 +59,44 @@
 
   <!-- Views -->
   <main class="content-container">
+    <!-- Home View (2 Vertical Slides + Animated Side Indicator) -->
+    <section id="homeView" class="view active">
+      <div id="homeSlides" class="home-slides">
+        <!-- Slide 1: Hero -->
+        <div class="home-slide slide-hero" id="homeSlide1">
+          <div class="hero-box">
+            <div id="heroBrand" class="hero-brand">muream</div>
+            <div id="heroSubtitle" class="hero-subtitle">Umi's exclusive music downloader</div>
+          </div>
+          <button id="homeScrollDownBtn" class="hero-arrow-btn" title="Explore mixes">
+            <span class="material-icons">keyboard_double_arrow_down</span>
+          </button>
+        </div>
+
+        <!-- Slide 2: Daily Mixes Shelves -->
+        <div class="home-slide slide-mixes" id="homeSlide2">
+          <div class="mix-section">
+            <h3 class="section-title mix-heading"><span class="material-icons">auto_awesome</span> The new mixes from random artists</h3>
+            <div id="artistMixShelf" class="mix-shelf"></div>
+          </div>
+          <div class="mix-section">
+            <h3 class="section-title mix-heading"><span class="material-icons">category</span> Mixes from random genres</h3>
+            <div id="genreMixShelf" class="mix-shelf"></div>
+          </div>
+          <div class="home-footer-cta">
+            For more songs, <button id="goSearchLink" class="inline-link">search</button> or <button id="goPasteLink" class="inline-link">paste your link</button>.
+          </div>
+        </div>
+      </div>
+
+      <!-- Vertical Animated Slide Indicator -->
+      <div class="slide-indicator" aria-label="Slide indicator">
+        <button class="ind-dot active" data-slide="0" title="Welcome"></button>
+        <button class="ind-dot" data-slide="1" title="Daily Mixes"></button>
+      </div>
+    </section>
     <!-- Search View -->
-    <section id="searchView" class="view active">
+    <section id="searchView" class="view">
       <div class="m3-search-bar">
         <span class="material-icons search-icon">search</span>
         <input type="text" id="searchInput" placeholder="Search tracks or albums...">
@@ -80,11 +117,11 @@
     <section id="linkView" class="view">
       <div class="m3-search-bar">
         <span class="material-icons search-icon">link</span>
-        <input type="text" id="linkInput" placeholder="Paste Deezer or Spotify track / album link...">
+        <input type="text" id="linkInput" placeholder="Paste Deezer or Spotify track, album, or playlist link...">
         <button id="pasteLinkBtn" class="m3-icon-btn sm-icon" title="Paste"><span class="material-icons">content_paste</span></button>
         <button id="fetchLinkBtn" class="m3-pill-btn">Find</button>
       </div>
-      <p class="link-hint">Supports <b>Deezer</b> and <b>Spotify</b> track, album, and short share links.</p>
+      <p class="link-hint">Supports <b>Deezer</b> and <b>Spotify</b> track, album, playlist, and share links.</p>
       <div id="linkResultsList" class="cards-list"></div>
     </section>
 
@@ -110,7 +147,7 @@
 
       <div class="queue-split">
         <div class="queue-panel">
-          <h3 class="section-title"><span class="material-icons">album</span> Albums Queue</h3>
+          <h3 class="section-title"><span class="material-icons">album</span> Albums &amp; Playlists</h3>
           <div id="albumQueue" class="cards-list"></div>
         </div>
         <div class="queue-panel">

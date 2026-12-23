@@ -185,11 +185,11 @@ function renderResults(items) {
         <div class="track-title">${escapeHtml(item.title)}</div>
         <div class="track-artist">${escapeHtml(item.artist)}</div>
       </div>
-      <div class="card-actions"><span class="material-icons">${item.track_type === "album" ? "album" : "add"}</span></div>
+      <div class="card-actions"><span class="material-icons">${item.track_type === "album" ? "album" : (item.track_type === "playlist" ? "queue_music" : "add")}</span></div>
     `;
     card.addEventListener("click", () => {
       applyCoverAccent(item.image_url);
-      if (item.track_type === "album") openAlbumDialog(item);
+      if (item.track_type === "album" || item.track_type === "playlist") openAlbumDialog(item);
       else addToQueue(item);
     });
     list.appendChild(card);
@@ -200,17 +200,26 @@ function renderResults(items) {
 const albumDialog = document.getElementById("albumDialog");
 document.getElementById("closeAlbumBtn").addEventListener("click", () => albumDialog.close());
 
-async function openAlbumDialog(album) {
-  applyCoverAccent(album.image_url);
-  document.getElementById("albumDialogTitle").innerText = `${album.artist} - ${album.title}`;
+async function openAlbumDialog(item) {
+  applyCoverAccent(item.image_url);
+  const isPlaylist = item.track_type === "playlist";
+  document.getElementById("albumDialogTitle").innerText = `${item.artist} - ${item.title}`;
   const container = document.getElementById("albumTracksList");
   container.innerHTML = `<div class="track-artist" style="padding:10px;">Loading tracks...</div>`;
   albumDialog.showModal();
-  document.getElementById("addFullAlbumBtn").onclick = () => { addToQueue(album); albumDialog.close(); };
+
+  const fullBtn = document.getElementById("addFullAlbumBtn");
+  fullBtn.innerHTML = isPlaylist
+    ? '<span class="material-icons">playlist_add</span> Add Full Playlist'
+    : '<span class="material-icons">album</span> Add Full Album';
+  fullBtn.onclick = () => { addToQueue(item); albumDialog.close(); };
 
   try {
-    const tracks = await invoke("get_album_tracks", { albumId: album.id, coverUrl: album.image_url });
+    const tracks = isPlaylist
+      ? await invoke("get_playlist_tracks", { playlistId: item.id, coverUrl: item.image_url })
+      : await invoke("get_album_tracks", { albumId: item.id, coverUrl: item.image_url });
     container.innerHTML = "";
+    const frag = document.createDocumentFragment();
     tracks.forEach((t, i) => {
       const row = document.createElement("div");
       row.className = "track-card";
@@ -218,13 +227,14 @@ async function openAlbumDialog(album) {
         <span class="track-artist" style="width:22px;">${i + 1}.</span>
         <div class="track-info">
           <div class="track-title">${escapeHtml(t.title)}</div>
-          <div class="track-artist">${escapeHtml(t.artist || album.artist)}</div>
+          <div class="track-artist">${escapeHtml(t.artist || item.artist)}</div>
         </div>
         <span class="material-icons" style="color:var(--primary);">add</span>
       `;
       row.addEventListener("click", () => addToQueue(t));
-      container.appendChild(row);
+      frag.appendChild(row);
     });
+    container.appendChild(frag);
   } catch (err) {
     container.innerHTML = `<div class="track-artist" style="padding:10px;color:var(--error);">Error: ${err}</div>`;
   }
@@ -381,10 +391,9 @@ function renderQueue() {
         return;
       }
       applyCoverAccent(item.image_url);
-      if (item.track_type === "album") openAlbumDialog(item);
-    });
+      if (item.track_type === "album" || item.track_type === "playlist") openAlbumDialog(item); });
 
-    if (item.track_type === "album") albumBox.appendChild(card);
+    if (item.track_type === "album" || item.track_type === "playlist") albumBox.appendChild(card);
     else trackBox.appendChild(card);
   });
 }
@@ -404,7 +413,14 @@ async function downloadSingle(item) {
   setStatus(item.status);
   setProgress(item.percent || 0, !isResume);
   try {
-    if (item.track_type === "album") {
+    if (item.track_type === "playlist") {
+      const count = await invoke("download_playlist", {
+        playlistId: item.id,
+        subfolder: `${item.title} - ${item.artist}`,
+        arl
+      });
+      item.status = `Saved (${count} tracks)`;
+    } else if (item.track_type === "album") {
       const count = await invoke("download_album", {
         albumId: item.id,
         subfolder: `${item.title} - ${item.artist}`,
@@ -598,8 +614,7 @@ async function fetchFromLink() {
       `;
       card.addEventListener("click", () => {
         applyCoverAccent(item.image_url);
-        if (item.track_type === "album") openAlbumDialog(item);
-        else addToQueue(item);
+        if (item.track_type === "album" || item.track_type === "playlist") openAlbumDialog(item); else addToQueue(item);
       });
       frag.appendChild(card);
     });
@@ -692,3 +707,92 @@ document.getElementById("aboutLinkBtn")?.addEventListener("click", e => {
     } catch (err) { setStatus(`Error: ${err}`); }
   });
 })();
+
+// === Home Page (Hero width matching, Vertical Slide Indicator & Daily Mixes) ===
+function switchTab(tabName) {
+  document.querySelectorAll(".nav-tab").forEach(t => t.classList.toggle("active", t.dataset.tab === tabName));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === tabName + "View"));
+}
+
+function matchSubtitleWidth() {
+  const brand = document.getElementById("heroBrand");
+  const sub = document.getElementById("heroSubtitle");
+  if (!brand || !sub) return;
+  const targetW = brand.getBoundingClientRect().width;
+  if (targetW < 40) return;
+  sub.style.letterSpacing = "0px";
+  sub.style.fontSize = "16px";
+  const ratio = targetW / sub.getBoundingClientRect().width;
+  const nextSize = Math.max(9, Math.min(20, 15.5 * ratio));
+  sub.style.fontSize = nextSize + "px";
+  const diff = targetW - sub.getBoundingClientRect().width;
+  const chars = Math.max(1, sub.innerText.length - 1);
+  if (diff > 0) sub.style.letterSpacing = (diff / chars).toFixed(2) + "px";
+}
+
+const homeSlides = document.getElementById("homeSlides");
+const indDots = document.querySelectorAll(".ind-dot");
+
+function updateSlideIndicator() {
+  if (!homeSlides) return;
+  const idx = homeSlides.scrollTop > homeSlides.clientHeight * 0.45 ? 1 : 0;
+  indDots.forEach((d, i) => d.classList.toggle("active", i === idx));
+}
+
+homeSlides?.addEventListener("scroll", updateSlideIndicator, { passive: true });
+indDots.forEach(dot => {
+  dot.addEventListener("click", () => {
+    const idx = Number(dot.dataset.slide || 0);
+    homeSlides?.scrollTo({ top: idx * homeSlides.clientHeight, behavior: "smooth" });
+  });
+});
+document.getElementById("homeScrollDownBtn")?.addEventListener("click", () => {
+  homeSlides?.scrollTo({ top: homeSlides.clientHeight, behavior: "smooth" });
+});
+document.getElementById("goSearchLink")?.addEventListener("click", () => switchTab("search"));
+document.getElementById("goPasteLink")?.addEventListener("click", () => switchTab("link"));
+
+window.addEventListener("resize", matchSubtitleWidth);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(matchSubtitleWidth);
+setTimeout(matchSubtitleWidth, 80);
+
+function renderMixShelf(elId, items) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  items.forEach(item => {
+    const card = document.createElement("div");
+    card.className = "mix-card";
+    card.innerHTML = `
+      <img src="${item.image_url}" alt="" loading="lazy" decoding="async">
+      <div class="mix-card-title">${escapeHtml(item.title)}</div>
+      <div class="mix-card-sub">${escapeHtml(item.artist)}</div>
+    `;
+    card.addEventListener("click", () => openAlbumDialog(item));
+    frag.appendChild(card);
+  });
+  el.appendChild(frag);
+}
+
+async function loadDailyMixes() {
+  if (!invoke) return;
+  const today = new Date().toISOString().slice(0, 10);
+  const cacheKey = "umi_mixes_" + today;
+  const cached = localStorage.getItem(cacheKey);
+  if (cached) {
+    try {
+      const data = JSON.parse(cached);
+      renderMixShelf("artistMixShelf", data.artist_mixes || []);
+      renderMixShelf("genreMixShelf", data.genre_mixes || []);
+      return;
+    } catch (_) {}
+  }
+  try {
+    const data = await invoke("get_home_mixes", { dateSeed: today });
+    localStorage.setItem(cacheKey, JSON.stringify(data));
+    renderMixShelf("artistMixShelf", data.artist_mixes || []);
+    renderMixShelf("genreMixShelf", data.genre_mixes || []);
+  } catch (_) {}
+}
+loadDailyMixes();
