@@ -788,3 +788,5 @@ body.dark-theme .about-logo { filter: invert(1) brightness(1.15); }
   .mix-shelf { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; }
   .mix-card:nth-child(n+4) { display: none !important; }
 }
+.bug-textarea { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--outline); background: var(--bg); color: var(--text); font-size: 13px; resize: vertical; outline: none; }
+.bug-textarea:focus { border-color: var(--primary); }

@@ -557,8 +557,26 @@ themeToggle.addEventListener("change", () => {
 accentToggle.addEventListener("change", () => {
   followCover = accentToggle.checked; localStorage.setItem("umi_cover_accent", followCover ? "1" : "0");
 });
-document.getElementById("reportBugBtn").addEventListener("click", () => {
-  window.open("https://github.com/real-Phraser/Umi-Muream/issues", "_blank");
+const bugDialog = document.getElementById("bugDialog");
+document.getElementById("reportBugBtn")?.addEventListener("click", () => {
+  closeDrawer();
+  bugDialog?.showModal();
+});
+document.getElementById("closeBugBtn")?.addEventListener("click", () => bugDialog?.close());
+document.getElementById("copyBugBtn")?.addEventListener("click", async () => {
+  const txt = (document.getElementById("bugText")?.value || "").trim();
+  const report = `App: Umi Muream\nPlatform: ${isAndroid ? "Android" : "Desktop"}\nIssue:\n${txt || "(describe bug)"}`;
+  try {
+    await navigator.clipboard.writeText(report);
+    setStatus("Bug report copied! Paste it on GitHub Issues.");
+  } catch (_) {
+    setStatus("Select and copy the text manually.");
+  }
+});
+document.getElementById("openGitHubIssuesBtn")?.addEventListener("click", () => {
+  const url = "https://github.com/real-Phraser/Umi-Muream/issues/new";
+  if (invoke && !isAndroid) invoke("open_external_url", { url });
+  else window.open(url, "_blank");
 });
 
 function renderSeedSwatches() {
@@ -651,7 +669,7 @@ document.getElementById("downloadSelectedBtn")?.addEventListener("click", async 
 
 document.getElementById("aboutLinkBtn")?.addEventListener("click", e => {
   e.preventDefault();
-  window.open("https://github.com/real-Phraser/Umi-Muream", "_blank");
+  const url = "https://github.com/real-Phraser/Umi-Muream"; if (invoke && !isAndroid) invoke("open_external_url", { url }); else window.open(url, "_blank");
 });
 
 // In-App Folder Picker for Android

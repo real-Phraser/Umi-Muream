@@ -493,6 +493,13 @@ async fn download_track_internal(
 }
 
 #[tauri::command]
+fn open_external_url(url: String) {
+    #[cfg(not(target_os = "android"))]
+    { let _ = opener::open(url); }
+    #[cfg(target_os = "android")]
+    { let _ = url; }
+}
+#[tauri::command]
 fn set_window_theme(window: tauri::Window, dark: bool) {
     #[cfg(not(target_os = "android"))]
     { let _ = window.set_theme(if dark { Some(tauri::Theme::Dark) } else { Some(tauri::Theme::Light) }); }
@@ -560,7 +567,8 @@ fn pick_storage_folder(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn open_storage_folder(app: tauri::AppHandle) {
+fn open_storage_folder,
+            open_external_url(app: tauri::AppHandle) {
     let dir = resolve_storage_dir(&app);
     let _ = fs::create_dir_all(&dir);
     #[cfg(not(target_os = "android"))]
@@ -690,7 +698,7 @@ async fn get_home_mixes(state: State<'_, AppState>, date_seed: String) -> Result
                     for obj in arr {
                         let aid = obj["artist"]["id"].to_string();
                         let aname = obj["artist"]["name"].as_str().unwrap_or("").trim().to_string();
-                        if aid.is_empty() || aname.isEmpty() { continue; }
+                        if aid.is_empty() || aname.is_empty() { continue; }
                         let low = aname.to_lowercase();
                         if low.contains("hörbuch") || low.contains("audiobook") || low.contains("schule") || low.contains("teufelskicker") { continue; }
                         if seen_art.insert(aid.clone()) {
@@ -911,7 +919,8 @@ pub fn run() {
             list_directories,
             create_folder,
             pick_storage_folder,
-            open_storage_folder
+            open_storage_folder,
+            open_external_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running Umi Muream");

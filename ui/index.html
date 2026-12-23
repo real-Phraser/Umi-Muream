@@ -109,6 +109,9 @@
         <button class="m3-chip" data-type="album">
           <span class="material-icons chip-check">check</span> Album
         </button>
+        <button class="m3-chip" data-type="playlist">
+          <span class="material-icons chip-check">check</span> Playlist
+        </button>
       </div>
       <div id="resultsList" class="cards-list"></div>
     </section>
@@ -300,6 +303,22 @@
     <div id="folderList" class="cards-list dialog-scroll"></div>
     <div class="dialog-footer">
       <button id="folderSelectBtn" class="m3-pill-btn"><span class="material-icons">check</span> Use This Folder</button>
+    </div>
+  </dialog>
+
+  <!-- Bug Report Dialog -->
+  <dialog id="bugDialog" class="m3-dialog">
+    <div class="dialog-header">
+      <h2>Report a Bug</h2>
+      <button id="closeBugBtn" class="m3-icon-btn"><span class="material-icons">close</span></button>
+    </div>
+    <div class="dialog-body">
+      <p class="group-desc">Describe what went wrong, copy it, and paste it on GitHub Issues:</p>
+      <textarea id="bugText" class="bug-textarea" rows="5" placeholder="Describe the bug here..."></textarea>
+      <div class="dev-actions">
+        <button id="copyBugBtn" class="m3-pill-btn"><span class="material-icons">content_copy</span> Copy Report</button>
+        <button id="openGitHubIssuesBtn" class="m3-tonal-btn"><span class="material-icons">open_in_new</span> Open GitHub</button>
+      </div>
     </div>
   </dialog>
 
