@@ -778,7 +778,7 @@ function renderMixShelf(elId, items) {
 async function loadDailyMixes() {
   if (!invoke) return;
   const today = new Date().toISOString().slice(0, 10);
-  const cacheKey = "umi_mixes_" + today;
+  const cacheKey = "umi_mixes_us_v2_" + today;
   const cached = localStorage.getItem(cacheKey);
   if (cached) {
     try {

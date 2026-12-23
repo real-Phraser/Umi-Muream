@@ -676,52 +676,84 @@ async fn resolve_music_link(state: State<'_, AppState>, url: String) -> Result<V
 
 #[tauri::command]
 async fn get_home_mixes(state: State<'_, AppState>, date_seed: String) -> Result<HomeMixesResponse, String> {
-    let art_res: serde_json::Value = state.http.get("https://api.deezer.com/chart/0/artists?limit=40")
-        .send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
-    let mut artists: Vec<(u64, TrackItem)> = Vec::new();
-    if let Some(arr) = art_res["data"].as_array() {
-        for obj in arr {
-            let id = obj["id"].to_string();
-            let name = obj["name"].as_str().unwrap_or("").to_string();
-            let img = obj["picture_medium"].as_str().or_else(|| obj["picture_small"].as_str()).unwrap_or("").to_string();
-            if !id.is_empty() && !name.is_empty() {
-                artists.push((simple_hash(&format!("{}:art:{}", date_seed, id)), TrackItem {
-                    id: format!("artist:{}", id), title: format!("{} Mix", name), artist: name,
-                    album: None, image_url: img, track_type: "playlist".into(),
-                }));
+    // 1. Pull popular US artists from Deezer Top USA (1313621735) + Global fallback (3155776842)
+    let mut us_artists: Vec<(u64, String, String)> = Vec::new();
+    let mut seen_art = HashSet::new();
+    for pl_id in ["1313621735", "3155776842"] {
+        if let Ok(resp) = state.http
+            .get(format!("https://api.deezer.com/playlist/{}/tracks?limit=50", pl_id))
+            .header("Accept-Language", "en-US")
+            .send().await
+        {
+            if let Ok(j) = resp.json::<serde_json::Value>().await {
+                if let Some(arr) = j["data"].as_array() {
+                    for obj in arr {
+                        let aid = obj["artist"]["id"].to_string();
+                        let aname = obj["artist"]["name"].as_str().unwrap_or("").trim().to_string();
+                        if aid.is_empty() || aname.isEmpty() { continue; }
+                        let low = aname.to_lowercase();
+                        if low.contains("hörbuch") || low.contains("audiobook") || low.contains("schule") || low.contains("teufelskicker") { continue; }
+                        if seen_art.insert(aid.clone()) {
+                            us_artists.push((simple_hash(&format!("{}:usart:{}", date_seed, aid)), aid, aname));
+                        }
+                    }
+                }
             }
         }
+        if us_artists.len() >= 20 { break; }
     }
-    artists.sort_by_key(|x| x.0);
-    let artist_mixes: Vec<TrackItem> = artists.into_iter().take(8).map(|x| x.1).collect();
+    us_artists.sort_by_key(|x| x.0);
 
-    let gen_res: serde_json::Value = state.http.get("https://api.deezer.com/genre")
-        .send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
-    let mut genres: Vec<(u64, String, String)> = Vec::new();
-    if let Some(arr) = gen_res["data"].as_array() {
-        for obj in arr {
-            let gid = obj["id"].as_u64().unwrap_or(0);
-            let gname = obj["name"].as_str().unwrap_or("").to_string();
-            let gimg = obj["picture_medium"].as_str().or_else(|| obj["picture_small"].as_str()).unwrap_or("").to_string();
-            if gid > 0 && !gname.is_empty() { genres.push((simple_hash(&format!("{}:gen:{}", date_seed, gid)), gname, gimg)); }
-        }
-    }
-    genres.sort_by_key(|x| x.0);
-    let mut set = tokio::task::JoinSet::new();
-    for (idx, (_, gname, gimg)) in genres.into_iter().take(8).enumerate() {
+    let mut art_set = tokio::task::JoinSet::new();
+    for (idx, (_, aid, aname)) in us_artists.into_iter().take(6).enumerate() {
         let c = state.http.clone();
-        set.spawn(async move {
+        art_set.spawn(async move {
+            let mut img = String::new();
+            if let Ok(resp) = c.get(format!("https://api.deezer.com/artist/{}", aid)).send().await {
+                if let Ok(j) = resp.json::<serde_json::Value>().await {
+                    img = j["picture_medium"].as_str().or_else(|| j["picture_small"].as_str()).unwrap_or("").to_string();
+                }
+            }
+            (idx, TrackItem {
+                id: format!("artist:{}", aid),
+                title: format!("{} Mix", aname),
+                artist: aname,
+                album: None,
+                image_url: img,
+                track_type: "playlist".into(),
+            })
+        });
+    }
+    let mut art_res: Vec<(usize, TrackItem)> = Vec::new();
+    while let Some(Ok(item)) = art_set.join_next().await { art_res.push(item); }
+    art_res.sort_by_key(|x| x.0);
+    let artist_mixes: Vec<TrackItem> = art_res.into_iter().map(|x| x.1).collect();
+
+    // 2. English Genres (filtered to avoid audiobooks/regional noise)
+    let allowed_genres = ["Pop", "Hip-Hop", "Rap/Hip Hop", "Rock", "R&B", "Electronic", "Dance", "Alternative", "Indie", "Soul & Funk", "Jazz", "Metal"];
+    let mut picked: Vec<(u64, String)> = allowed_genres.iter()
+        .map(|g| (simple_hash(&format!("{}:usgen:{}", date_seed, g)), g.to_string()))
+        .collect();
+    picked.sort_by_key(|x| x.0);
+
+    let mut gen_set = tokio::task::JoinSet::new();
+    for (idx, (_, gname)) in picked.into_iter().take(6).enumerate() {
+        let c = state.http.clone();
+        gen_set.spawn(async move {
             let url = format!("https://api.deezer.com/search/playlist?q={}&limit=3", urlencoding::encode(&gname));
-            if let Ok(resp) = c.get(&url).send().await {
+            if let Ok(resp) = c.get(&url).header("Accept-Language", "en-US").send().await {
                 if let Ok(j) = resp.json::<serde_json::Value>().await {
                     if let Some(pl) = j["data"].as_array().and_then(|a| a.first()) {
                         let pid = pl["id"].to_string();
-                        let pimg = pl["picture_medium"].as_str().or_else(|| pl["picture_small"].as_str()).unwrap_or(&gimg).to_string();
+                        let pimg = pl["picture_medium"].as_str().or_else(|| pl["picture_small"].as_str()).unwrap_or("").to_string();
                         if !pid.is_empty() {
                             return Some((idx, TrackItem {
-                                id: pid, title: format!("{} Mix", gname),
+                                id: pid,
+                                title: format!("{} Mix", gname),
                                 artist: pl["title"].as_str().unwrap_or("Genre Mix").to_string(),
-                                album: None, image_url: pimg, track_type: "playlist".into(),
+                                album: None,
+                                image_url: pimg,
+                                track_type: "playlist".into(),
                             }));
                         }
                     }
@@ -731,7 +763,7 @@ async fn get_home_mixes(state: State<'_, AppState>, date_seed: String) -> Result
         });
     }
     let mut g_found: Vec<(usize, TrackItem)> = Vec::new();
-    while let Some(Ok(Some(item))) = set.join_next().await { g_found.push(item); }
+    while let Some(Ok(Some(item))) = gen_set.join_next().await { g_found.push(item); }
     g_found.sort_by_key(|x| x.0);
     Ok(HomeMixesResponse { artist_mixes, genre_mixes: g_found.into_iter().map(|x| x.1).collect() })
 }
