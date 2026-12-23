@@ -11,6 +11,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::{Emitter, Manager, State};
 
 type BfCbc = cbc::Decryptor<Blowfish>;
@@ -181,7 +182,6 @@ fn resolve_storage_dir(app: &tauri::AppHandle) -> PathBuf {
             let trimmed = saved.trim();
             #[cfg(target_os = "android")]
             {
-                // Discard any legacy private app directories
                 if !trimmed.is_empty() && !trimmed.starts_with("/data/") {
                     return PathBuf::from(trimmed);
                 }
@@ -503,13 +503,6 @@ async fn download_track_internal(
 }
 
 #[tauri::command]
-fn open_external_url(url: String) {
-    #[cfg(not(target_os = "android"))]
-    { let _ = opener::open(url); }
-    #[cfg(target_os = "android")]
-    { let _ = url; }
-}
-#[tauri::command]
 fn set_window_theme(window: tauri::Window, dark: bool) {
     #[cfg(not(target_os = "android"))]
     { let _ = window.set_theme(if dark { Some(tauri::Theme::Dark) } else { Some(tauri::Theme::Light) }); }
@@ -589,6 +582,14 @@ fn open_storage_folder(app: tauri::AppHandle) {
     let _ = fs::create_dir_all(&dir);
     #[cfg(not(target_os = "android"))]
     { let _ = opener::open(dir); }
+}
+
+#[tauri::command]
+fn open_external_url(url: String) {
+    #[cfg(not(target_os = "android"))]
+    { let _ = opener::open(url); }
+    #[cfg(target_os = "android")]
+    { let _ = url; }
 }
 
 #[tauri::command]
@@ -760,7 +761,6 @@ async fn get_home_mixes(state: State<'_, AppState>, date_seed: String) -> Result
         artist_mixes = art_res.into_iter().map(|x| x.1).collect();
     }
 
-    // Curated fallback if offline or API blocked
     if artist_mixes.is_empty() {
         artist_mixes = vec![
             TrackItem { id: "artist:288166".into(), title: "Taylor Swift Mix".into(), artist: "Taylor Swift".into(), album: None, image_url: "https://e-cdns-images.dzcdn.net/images/artist/194eb84e4f8d9b89694e214d0ad4b7be/250x250-000000-80-0-0.jpg".into(), track_type: "playlist".into() },
