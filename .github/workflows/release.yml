@@ -149,6 +149,8 @@ jobs:
           # 1. Patch AndroidManifest.xml with Foreground Service & WakeLock permissions
           for mf in glob.glob("src-tauri/gen/android/app/src/main/AndroidManifest.xml"):
               xml = open(mf, "r", encoding="utf-8").read()
+              if "screenOrientation" not in xml:
+                  xml = xml.replace("<activity", "<activity android:screenOrientation=\"portrait\"", 1)
               perms = [
                   "android.permission.FOREGROUND_SERVICE",
                   "android.permission.FOREGROUND_SERVICE_DATA_SYNC",

@@ -646,12 +646,18 @@ async function fetchFromLink() {
 fetchLinkBtn?.addEventListener("click", fetchFromLink);
 linkInput?.addEventListener("keydown", e => { if (e.key === "Enter") fetchFromLink(); });
 pasteLinkBtn?.addEventListener("click", async () => {
+  if (!linkInput) return;
+  linkInput.focus();
+  linkInput.select();
   try {
     const text = await navigator.clipboard.readText();
-    if (text) { linkInput.value = text.trim(); fetchFromLink(); }
-  } catch (_) {
-    setStatus("Long-press or press Ctrl+V inside the link box.");
-  }
+    if (text && text.trim()) {
+      linkInput.value = text.trim();
+      fetchFromLink();
+      return;
+    }
+  } catch (_) {}
+  setStatus("Tap Paste on your keyboard.");
 });
 
 // Download only the selected items in Queue
@@ -793,24 +799,53 @@ function renderMixShelf(elId, items) {
   el.appendChild(frag);
 }
 
+const FALLBACK_ARTISTS = [
+  { id: "artist:288166", title: "Taylor Swift Mix", artist: "Taylor Swift", image_url: "https://e-cdns-images.dzcdn.net/images/artist/194eb84e4f8d9b89694e214d0ad4b7be/250x250-000000-80-0-0.jpg", track_type: "playlist" },
+  { id: "artist:140685", title: "Drake Mix", artist: "Drake", image_url: "https://e-cdns-images.dzcdn.net/images/artist/5d2ae4a100f91b489efd1e227361a9e5/250x250-000000-80-0-0.jpg", track_type: "playlist" },
+  { id: "artist:13", title: "Eminem Mix", artist: "Eminem", image_url: "https://e-cdns-images.dzcdn.net/images/artist/1f11e9a7e657c2b5ec1e21b0dc372f87/250x250-000000-80-0-0.jpg", track_type: "playlist" },
+  { id: "artist:9635624", title: "The Weeknd Mix", artist: "The Weeknd", image_url: "https://e-cdns-images.dzcdn.net/images/artist/6e5f3f038f28f09dfd306b9b23b1298c/250x250-000000-80-0-0.jpg", track_type: "playlist" },
+  { id: "artist:8706544", title: "Billie Eilish Mix", artist: "Billie Eilish", image_url: "https://e-cdns-images.dzcdn.net/images/artist/e0892095f9e9d6d3968fa3d6668ce0e2/250x250-000000-80-0-0.jpg", track_type: "playlist" },
+  { id: "artist:384236", title: "Bruno Mars Mix", artist: "Bruno Mars", image_url: "https://e-cdns-images.dzcdn.net/images/artist/d1f93931215b22b6ae0bf5ec28e4695b/250x250-000000-80-0-0.jpg", track_type: "playlist" }
+];
+const FALLBACK_GENRES = [
+  { id: "3155776842", title: "Pop Mix", artist: "Top Hits", image_url: "https://e-cdns-images.dzcdn.net/images/playlist/7d9e4a8b7c6d5e4f3a2b1c0d9e8f7a6b/250x250-000000-80-0-0.jpg", track_type: "playlist" },
+  { id: "1313621735", title: "Hip-Hop Mix", artist: "Urban Beats", image_url: "https://e-cdns-images.dzcdn.net/images/playlist/4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d/250x250-000000-80-0-0.jpg", track_type: "playlist" },
+  { id: "11161893", title: "Rock Mix", artist: "Guitar Anthems", image_url: "https://e-cdns-images.dzcdn.net/images/playlist/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d/250x250-000000-80-0-0.jpg", track_type: "playlist" },
+  { id: "1963205762", title: "R&B Mix", artist: "Smooth R&B", image_url: "https://e-cdns-images.dzcdn.net/images/playlist/9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c/250x250-000000-80-0-0.jpg", track_type: "playlist" },
+  { id: "11161903", title: "Electronic Mix", artist: "Club Dance", image_url: "https://e-cdns-images.dzcdn.net/images/playlist/5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f/250x250-000000-80-0-0.jpg", track_type: "playlist" },
+  { id: "11161913", title: "Jazz Mix", artist: "Classic Jazz", image_url: "https://e-cdns-images.dzcdn.net/images/playlist/3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a/250x250-000000-80-0-0.jpg", track_type: "playlist" }
+];
+
 async function loadDailyMixes() {
-  if (!invoke) return;
   const today = new Date().toISOString().slice(0, 10);
-  const cacheKey = "umi_mixes_us_v2_" + today;
-  const cached = localStorage.getItem(cacheKey);
-  if (cached) {
-    try {
-      const data = JSON.parse(cached);
-      renderMixShelf("artistMixShelf", data.artist_mixes || []);
-      renderMixShelf("genreMixShelf", data.genre_mixes || []);
-      return;
-    } catch (_) {}
+  const cacheKey = "umi_mixes_us_v3_" + today;
+  let renderedFromCache = false;
+  try {
+    const raw = localStorage.getItem(cacheKey);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (Array.isArray(data.artist_mixes) && data.artist_mixes.length &&
+          Array.isArray(data.genre_mixes) && data.genre_mixes.length) {
+        renderMixShelf("artistMixShelf", data.artist_mixes);
+        renderMixShelf("genreMixShelf", data.genre_mixes);
+        renderedFromCache = true;
+      }
+    }
+  } catch (_) {}
+
+  if (!renderedFromCache) {
+    renderMixShelf("artistMixShelf", FALLBACK_ARTISTS);
+    renderMixShelf("genreMixShelf", FALLBACK_GENRES);
   }
+  if (!invoke || renderedFromCache) return;
+
   try {
     const data = await invoke("get_home_mixes", { dateSeed: today });
-    localStorage.setItem(cacheKey, JSON.stringify(data));
-    renderMixShelf("artistMixShelf", data.artist_mixes || []);
-    renderMixShelf("genreMixShelf", data.genre_mixes || []);
+    const hasArt = Array.isArray(data.artist_mixes) && data.artist_mixes.length > 0;
+    const hasGen = Array.isArray(data.genre_mixes) && data.genre_mixes.length > 0;
+    if (hasArt) renderMixShelf("artistMixShelf", data.artist_mixes);
+    if (hasGen) renderMixShelf("genreMixShelf", data.genre_mixes);
+    if (hasArt && hasGen) localStorage.setItem(cacheKey, JSON.stringify(data));
   } catch (_) {}
 }
 loadDailyMixes();
