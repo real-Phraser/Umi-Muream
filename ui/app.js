@@ -723,7 +723,7 @@ function matchSubtitleWidth() {
   sub.style.letterSpacing = "0px";
   sub.style.fontSize = "16px";
   const ratio = targetW / sub.getBoundingClientRect().width;
-  const nextSize = Math.max(9, Math.min(20, 15.5 * ratio));
+  const nextSize = Math.max(10, Math.min(28, 16 * ratio));
   sub.style.fontSize = nextSize + "px";
   const diff = targetW - sub.getBoundingClientRect().width;
   const chars = Math.max(1, sub.innerText.length - 1);

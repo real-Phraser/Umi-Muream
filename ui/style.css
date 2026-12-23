@@ -720,3 +720,18 @@ body.dark-theme .about-logo { filter: invert(1) brightness(1.15); }
   .mix-card { flex: 0 0 124px; padding: 8px; }
   .slide-mixes { gap: 10px; justify-content: flex-start; padding-top: 6px; }
 }
+
+/* === Bigger Hero Text + Clean Stacked Double Arrow === */
+.hero-brand {
+  font-size: clamp(62px, 16vw, 144px) !important;
+}
+.hero-arrow-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.hero-arrow-btn .material-icons {
+  font-size: 28px !important;
+  line-height: 0.48 !important;
+}
